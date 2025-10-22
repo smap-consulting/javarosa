@@ -430,6 +430,8 @@ public class XPathFuncExpr extends XPathExpression {
             assertArgsCount(name, args, 0);
             //calculated expressions may be recomputed w/o warning! use with caution!!
             return MathUtils.getRand().nextDouble();
+        } else if (name.equals("device")) { // smap - identify the device for use in relevance
+            return "fieldtask";
         } else if (name.equals("once")) {
             assertArgsCount(name, args, 1);
             XPathPathExpr currentFieldPathExpr = XPathPathExpr.fromRef(evalContext.getContextRef());
