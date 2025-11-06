@@ -15,6 +15,8 @@ This fork of Javarosa has changes to support [Field Task](https://github.com/sma
 
 1. Download and install [Android Studio](https://developer.android.com/studio/index.html) 
 
+1. Install JDK 1.8 if it is not already installed
+
 1. Fork this project Smap javarosa project 
 
 1. Clone your fork of the project onto your development workstation using git
@@ -38,10 +40,6 @@ Find `build` in the Gradle window will in `javarosa > Tasks > build > build` and
 To package a jar, use the `jar` Gradle task.
 
 The generated Jar file will be in ./build/libs
-
-## Changes in this JavaRosa fork
-
-*  Added a default() function that prevents a manually modified default value from being reset on save of the survey
 
 ## Acknowledgements
 
