@@ -72,6 +72,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.DataInputStream;
+import java.util.Date; // smap - used in populateLaunchModel()
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -750,10 +751,10 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         FormEntryModel formEntryModelToBeValidated = new FormEntryModel(this);
         FormEntryController formEntryControllerToBeValidated = new FormEntryController(formEntryModelToBeValidated);
         mainInstance.isValidate = true;    // smap - default function needs to know if this is final
-        exprEvalContext.isValidate = true;  // smap after 3.03 evalu context seems to be here
+        getEvaluationContext().isValidate = true;  // smap - flag for default() function
         ValidateOutcome vo = dagImpl.validate(formEntryControllerToBeValidated, markCompleted); // smap
         mainInstance.isValidate = false;   // smap
-        exprEvalContext.isValidate = false; // smap
+        getEvaluationContext().isValidate = false; // smap
         return vo;
     }
 
@@ -1133,13 +1134,13 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         }
 
         mainInstance.isInitialize = true;    // smap note for use in functions that this is an initialisation
-        exprEvalContext.isInitialize = true;  // smap after 3.03 evalu context seems to be here
+        getEvaluationContext().isInitialize = true;  // smap - flag for default() function
         actionController.triggerActionsFromEvent(Actions.EVENT_ODK_INSTANCE_LOAD, elementsWithActionTriggeredByToplevelEvent, this);
 
         Collection<QuickTriggerable> qts = initializeTriggerables(TreeReference.rootRef());
         dagImpl.publishSummary("Form initialized", null, qts);
         mainInstance.isInitialize = false;   // smap
-        exprEvalContext.isInitialize = false;  // smap
+        getEvaluationContext().isInitialize = false;  // smap
     }
 
     /**

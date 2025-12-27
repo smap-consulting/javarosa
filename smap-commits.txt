@@ -1,0 +1,37 @@
+f47d57864 Update to readme
+72840ad00 Add device function
+4b31ee377 Use noAddRemove xml attribute to explicitely specify whether or not a repeat should allow additional elements to be added. Hence initialised repeats with a repeat count can be extended
+3bcfd4d05 Fix issue with default() function being ignored after restore from sub form
+1dbb09951 Modify geocompound type to be a string, fieldTask will handle the compound data
+2eac7f400 Add geocompound data type
+2b92f91ba If a select does not have its choices loaded yet then use its current value
+0b8ca8c18 Modify comment
+e41a55ecd Prevent error when setting default values on select multiples from csv files
+b5cc8a98d Add eclispe config files to gitignore
+d54871124 Reinitialises a repeat group prior to  re-showing it
+b31eec78c Update README.md
+fe2218986 Fix issue with default function
+025fc3a68 Added support for more types when passing data to launched form
+88daec880 Add support for preloads when there is an initial instance
+05ac7aa47 Add support for default function skipping evaluation when form is being initialised
+6274d7bc6 Add ability to get distance between 2 points
+81531fa1c Seting of parameters passed to launched form
+7bf645f85 Add support for passing parameters from form admin
+dcf48d613 Add function default() to use around dynamic question defaults that should not be changed on validation
+9e1b83383 Ignore local.properties in git
+ee21c83cc Update for 2.17.1 release
+3431b4870 Use the original context to contextualize current() expressions
+51da9f7f2 Remove predicates from predicate context
+890c142a6 Use contextualized expression to get predicate context
+8e83efa4d Support triggers for relative references
+084f2a790 Account for parenting steps when adding predicates
+b7878ee0b Add failing test for predicate on relative ref
+2bd1a9a1b Prepare v2.17.1 snapshot
+6b28fd5a6 Remove digest tests because of changes in test infrastructure
+4fdc45340 Allow expressions in digest arguments (#552)
+0fe85cf8e Contextualize with the EC's context to ensure relative refs work
+8bc3362cc Ensure we won't set multiplicities in all steps of a tree ref
+3f22f7ee6 Write regression test about behavior of count() and count-non-empty()
+6cb87e49b Added tests
+5fc101219 Fixed countNonEmpty() function
+efe171f53 Add name of "Select" option to error message (#545)
