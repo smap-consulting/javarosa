@@ -2,19 +2,20 @@ package org.javarosa.benchmarks.core.model;
 
 import static java.util.stream.IntStream.range;
 import static org.javarosa.benchmarks.BenchmarkUtils.dryRun;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 
 import java.io.IOException;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
+import org.javarosa.xform.parse.XFormParser;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Measurement;
@@ -46,7 +47,7 @@ public class CreateRepeatDagBenchmark {
         Scenario expressionInsideWithPositionCallScenario;
 
         @Setup(Level.Invocation)
-        public void setUp() throws IOException {
+        public void setUp() throws IOException, XFormParser.ParseException {
             expressionInsideScenario = getExpressionInsideScenario();
             expressionInsideWithRefOutsideScenario = getExpressionInsideWithRefOutsideScenario();
             sumExpressionOutsideScenario = getSumExpressionOutsideScenario();
@@ -95,7 +96,7 @@ public class CreateRepeatDagBenchmark {
         });
     }
 
-    static Scenario getExpressionInsideScenario() throws IOException {
+    static Scenario getExpressionInsideScenario() throws IOException, XFormParser.ParseException {
         return Scenario.init("Repeat with expression inside", html(
             head(
                 title("Repeat with expression inside"),
@@ -117,7 +118,7 @@ public class CreateRepeatDagBenchmark {
             )));
     }
 
-    static Scenario getExpressionInsideWithRefOutsideScenario() throws IOException {
+    static Scenario getExpressionInsideWithRefOutsideScenario() throws IOException, XFormParser.ParseException {
         return Scenario.init("Repeat with expression inside referencing outside", html(
             head(
                 title("Repeat with expression inside referencing outside"),
@@ -139,7 +140,7 @@ public class CreateRepeatDagBenchmark {
             )));
     }
 
-    static Scenario getSumExpressionOutsideScenario() throws IOException {
+    static Scenario getSumExpressionOutsideScenario() throws IOException, XFormParser.ParseException {
         return Scenario.init("Repeat with sum expression outside", html(
             head(
                 title("Repeat with sum expression outside"),
@@ -161,7 +162,7 @@ public class CreateRepeatDagBenchmark {
             )));
     }
 
-    static Scenario getExpressionInsideWithPositionCallScenario() throws IOException {
+    static Scenario getExpressionInsideWithPositionCallScenario() throws IOException, XFormParser.ParseException {
         return Scenario.init("Repeat with expression inside referencing outside", html(
             head(
                 title("Repeat with expression inside referencing outside"),

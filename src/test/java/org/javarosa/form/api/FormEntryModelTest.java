@@ -17,27 +17,28 @@
 package org.javarosa.form.api;
 
 import static org.hamcrest.Matchers.is;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.group;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.group;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 import static org.junit.Assert.assertThat;
 
 import java.io.IOException;
 import org.javarosa.core.model.FormDef;
 import org.javarosa.core.model.FormIndex;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 
 public class FormEntryModelTest {
     @Test
-    public void isIndexRelevant_respectsRelevanceOfOutermostGroup() throws IOException {
+    public void isIndexRelevant_respectsRelevanceOfOutermostGroup() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Nested relevance", html(
             head(
                 title("Nested relevance"),
@@ -52,16 +53,16 @@ public class FormEntryModelTest {
                         )),
                     bind("/data/outer").relevant("/data/outerYesNo = 'yes'"),
                     bind("/data/outer/inner").relevant("/data/innerYesNo = 'yes'")
+                )),
+            body(
+                group("/data/outer",
+                    group("/data/outer/inner",
+                        input("/data/outer/inner/q1")
+                    )
                 ),
-                body(
-                    group("/data/outer",
-                        group("/data/outer/inner",
-                            input("/data/outer/inner/q1")
-                        )
-                    ),
-                    input("/data/outerYesNo"),
-                    input("/data/innerYesNo")
-                ))));
+                input("/data/outerYesNo"),
+                input("/data/innerYesNo")
+            )));
         FormDef formDef = scenario.getFormDef();
         FormEntryModel formEntryModel = new FormEntryModel(formDef);
 

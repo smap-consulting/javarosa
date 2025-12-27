@@ -5,21 +5,22 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.javarosa.core.test.AnswerDataMatchers.intAnswer;
 import static org.javarosa.core.test.AnswerDataMatchers.stringAnswer;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.setvalue;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.setvalue;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 
 import java.io.IOException;
 import org.hamcrest.CoreMatchers;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 
 public class InstanceLoadEventsTest {
@@ -92,7 +93,7 @@ public class InstanceLoadEventsTest {
     }
 
     @Test
-    public void instanceLoadEvent_triggersNestedActions() throws IOException {
+    public void instanceLoadEvent_triggersNestedActions() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Nested instance load", html(
             head(
                 title("Nested instance load"),
@@ -110,14 +111,14 @@ public class InstanceLoadEventsTest {
             )
         ));
 
-        assertThat(scenario.answerOf("/data/repeat[0]/q1"), CoreMatchers.is(stringAnswer("16")));
+        assertThat(scenario.answerOf("/data/repeat[1]/q1"), CoreMatchers.is(stringAnswer("16")));
 
         scenario.createNewRepeat("/data/repeat");
-        assertThat(scenario.answerOf("/data/repeat[1]/q1"), CoreMatchers.is(nullValue()));
+        assertThat(scenario.answerOf("/data/repeat[2]/q1"), CoreMatchers.is(nullValue()));
     }
 
     @Test
-    public void instanceLoadEvent_triggeredForAllPreExistingRepeatInstances() throws IOException {
+    public void instanceLoadEvent_triggeredForAllPreExistingRepeatInstances() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Nested instance load", html(
             head(
                 title("Nested instance load"),
@@ -137,10 +138,10 @@ public class InstanceLoadEventsTest {
             )
         ));
 
-        assertThat(scenario.answerOf("/data/repeat[0]/q1"), CoreMatchers.is(stringAnswer("16")));
         assertThat(scenario.answerOf("/data/repeat[1]/q1"), CoreMatchers.is(stringAnswer("16")));
+        assertThat(scenario.answerOf("/data/repeat[2]/q1"), CoreMatchers.is(stringAnswer("16")));
 
         scenario.createNewRepeat("/data/repeat");
-        assertThat(scenario.answerOf("/data/repeat[2]/q1"), CoreMatchers.is(nullValue()));
+        assertThat(scenario.answerOf("/data/repeat[3]/q1"), CoreMatchers.is(nullValue()));
     }
 }

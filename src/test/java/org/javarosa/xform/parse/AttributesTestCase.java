@@ -1,12 +1,12 @@
 package org.javarosa.xform.parse;
 
 import org.javarosa.core.model.FormDef;
-import org.javarosa.core.test.FormParseInit;
+import org.javarosa.test.FormParseInit;
 import org.javarosa.form.api.FormEntryModel;
 import org.javarosa.form.api.FormEntryPrompt;
 import org.junit.Test;
 
-import static org.javarosa.test.utils.ResourcePathHelper.r;
+import static org.javarosa.test.ResourcePathHelper.r;
 import static org.junit.Assert.assertEquals;
 
 /**
@@ -16,7 +16,7 @@ import static org.junit.Assert.assertEquals;
 public class AttributesTestCase {
 
     @Test
-    public void testBindAttributes() {
+    public void testBindAttributes() throws XFormParser.ParseException {
         FormParseInit fpi = new FormParseInit(r("form_with_bind_attributes.xml"));
         FormEntryModel formEntryModel = fpi.getFormEntryModel();
         FormDef formDef = fpi.getFormDef();
@@ -38,7 +38,7 @@ public class AttributesTestCase {
     }
 
     @Test
-    public void testAdditionalAttributes() {
+    public void testAdditionalAttributes() throws XFormParser.ParseException {
         FormParseInit fpi = new FormParseInit(r("form_with_additional_attributes.xml"));
         FormEntryModel formEntryModel = fpi.getFormEntryModel();
         FormDef formDef = fpi.getFormDef();

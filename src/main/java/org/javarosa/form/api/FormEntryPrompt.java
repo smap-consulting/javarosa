@@ -16,9 +16,6 @@
 
 package org.javarosa.form.api;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.javarosa.core.model.Constants;
 import org.javarosa.core.model.FormDef;
 import org.javarosa.core.model.FormIndex;
@@ -35,12 +32,15 @@ import org.javarosa.core.model.data.SelectOneData;
 import org.javarosa.core.model.data.helper.Selection;
 import org.javarosa.core.model.instance.TreeElement;
 import org.javarosa.core.model.instance.TreeReference;
-import org.slf4j.Logger; import org.slf4j.LoggerFactory;
 import org.javarosa.core.util.NoLocalizedTextException;
 import org.javarosa.core.util.UnregisteredLocaleException;
 import org.javarosa.formmanager.view.IQuestionWidget;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * This class gives you all the information you need to display a question when
@@ -52,7 +52,6 @@ public class FormEntryPrompt extends FormEntryCaption {
     private static final Logger logger = LoggerFactory.getLogger(FormEntryPrompt.class);
 
     TreeElement mTreeElement;
-    boolean dynamicChoicesPopulated = false;
 
     /**
      * This empty constructor exists for convenience of any supertypes of this prompt
@@ -89,69 +88,58 @@ public class FormEntryPrompt extends FormEntryCaption {
     }
 
     //note: code overlap with FormDef.copyItemsetAnswer
+    @Nullable
     public IAnswerData getAnswerValue() {
         QuestionDef q = getQuestion();
 
         ItemsetBinding itemset = q.getDynamicChoices();
         if (itemset != null) {
             if (itemset.valueRef != null) {
-            List<SelectChoice> choices = getSelectChoices();
-            List<String> preselectedValues = new ArrayList<String>();
+                List<SelectChoice> choices = getSelectChoices();
 
-                //determine which selections are already present in the answer
-                if (itemset.copyMode) {
+                if (!itemset.copyMode) {
+                    // The call to get a list of choices filters out answer options that don't exist anymore.
+                    return mTreeElement.getValue();
+                } else {
+                    List<String> preselectedValues = new ArrayList<String>();
+
                     TreeReference destRef = itemset.getDestRef().contextualize(mTreeElement.getRef());
-               List<TreeReference> subNodes = form.getEvaluationContext().expandReference(destRef);
+                    List<TreeReference> subNodes = form.getEvaluationContext().expandReference(destRef);
                     for (int i = 0; i < subNodes.size(); i++) {
                         TreeElement node = form.getMainInstance().resolveReference(subNodes.get(i));
                         String value = itemset.getRelativeValue().evalReadable(form.getMainInstance(), new EvaluationContext(form.getEvaluationContext(), node.getRef()));
                         preselectedValues.add(value);
                     }
-                } else {
-               List<Selection> sels;
-                    IAnswerData data = mTreeElement.getValue();
-                    if (data instanceof MultipleItemsData) {
-                        sels = (List<Selection>)data.getValue();
-                    } else if (data instanceof SelectOneData) {
-                        sels = new ArrayList<Selection>(1);
-                        sels.add((Selection)data.getValue());
-                    } else {
-                        sels = new ArrayList<Selection>(0);
-                    }
-                    for (int i = 0; i < sels.size(); i++) {
-                        preselectedValues.add(sels.get(i).xmlValue);
-                    }
-                }
 
-                //populate 'selection' with the corresponding choices (matching 'value') from the dynamic choiceset
-            List<Selection> selection = new ArrayList<Selection>();
-                for (int i = 0; i < preselectedValues.size(); i++) {
-                    String value = preselectedValues.get(i);
-                    SelectChoice choice = null;
-                    for (int j = 0; j < choices.size(); j++) {
-                        SelectChoice ch = choices.get(j);
-                        if (value.equals(ch.getValue())) {
-                            choice = ch;
-                            break;
+                    //populate 'selection' with the corresponding choices (matching 'value') from the dynamic choiceset
+                    List<Selection> selection = new ArrayList<Selection>();
+                    for (int i = 0; i < preselectedValues.size(); i++) {
+                        String value = preselectedValues.get(i);
+                        SelectChoice choice = null;
+                        for (int j = 0; j < choices.size(); j++) {
+                            SelectChoice ch = choices.get(j);
+                            if (value.equals(ch.getValue())) {
+                                choice = ch;
+                                break;
+                            }
+                        }
+                        //if it's a dynamic question, then there's a good choice what they selected last time
+                        //will no longer be an option this go around
+                        if (choice != null) {
+                            selection.add(choice.selection());
                         }
                     }
-                    //if it's a dynamic question, then there's a good choice what they selected last time
-                    //will no longer be an option this go around
-                    if(choice != null)
-                    {
-                        selection.add(choice.selection());
-                    }
-                }
 
-                //convert to IAnswerData
-                if (selection.size() == 0) {
-                    return null;
-                } else if (q.getControlType() == Constants.CONTROL_SELECT_MULTI || q.getControlType() == Constants.CONTROL_RANK) {
-                    return new MultipleItemsData(selection);
-                } else if (q.getControlType() == Constants.CONTROL_SELECT_ONE) {
-                    return new SelectOneData(selection.get(0)); //do something if more than one selected?
-                } else {
-                    throw new RuntimeException("can't happen");
+                    //convert to IAnswerData
+                    if (selection.size() == 0) {
+                        return null;
+                    } else if (q.getControlType() == Constants.CONTROL_SELECT_MULTI || q.getControlType() == Constants.CONTROL_RANK) {
+                        return new MultipleItemsData(selection);
+                    } else if (q.getControlType() == Constants.CONTROL_SELECT_ONE) {
+                        return new SelectOneData(selection.get(0)); //do something if more than one selected?
+                    } else {
+                        throw new RuntimeException("can't happen");
+                    }
                 }
             } else {
                 return null; //cannot map up selections without <value>
@@ -173,12 +161,12 @@ public class FormEntryPrompt extends FormEntryCaption {
             //csims@dimagi.com - Aug 11, 2010 - Added special logic to
             //capture and display the appropriate value for selections
             //and multi-selects.
-            if(data instanceof SelectOneData) {
-                text = this.getSelectItemText((Selection)data.getValue());
-            } else if(data  instanceof MultipleItemsData) {
+            if (data instanceof SelectOneData) {
+                text = this.getSelectItemText((Selection) data.getValue());
+            } else if (data instanceof MultipleItemsData) {
                 StringBuilder b = new StringBuilder();
-            List<Selection> values = (List<Selection>)data.getValue();
-                for(Selection value : values) {
+                List<Selection> values = (List<Selection>) data.getValue();
+                for (Selection value : values) {
                     b.append(this.getSelectItemText(value)).append(" ");
                 }
                 text = b.toString();
@@ -186,9 +174,9 @@ public class FormEntryPrompt extends FormEntryCaption {
                 text = data.getDisplayText();
             }
 
-            if(getControlType() == Constants.CONTROL_SECRET) {
+            if (getControlType() == Constants.CONTROL_SECRET) {
                 StringBuilder b = new StringBuilder();
-                for(int i =0 ; i < text.length() ; ++i ) {
+                for (int i = 0; i < text.length(); ++i) {
                     b.append("*");
                 }
                 text = b.toString();
@@ -231,25 +219,11 @@ public class FormEntryPrompt extends FormEntryCaption {
 
         ItemsetBinding itemset = q.getDynamicChoices();
         if (itemset != null) {
-            if (!dynamicChoicesPopulated) {
-                form.populateDynamicChoices(itemset, mTreeElement.getRef());
-                dynamicChoicesPopulated = true;
-            }
-            return itemset.getChoices();
+            return itemset.getChoices(form, mTreeElement.getRef());
         } else { //static choices
             return q.getChoices();
         }
     }
-
-    public void expireDynamicChoices () {
-        dynamicChoicesPopulated = false;
-        ItemsetBinding itemset = getQuestion().getDynamicChoices();
-        if (itemset != null) {
-            itemset.clearChoices();
-        }
-    }
-
-
 
     public boolean isRequired() {
         return mTreeElement.isRequired();
@@ -315,31 +289,32 @@ public class FormEntryPrompt extends FormEntryCaption {
 
     }
 
-
-
     /**
-     * Attempts to return the specified Item (from a select or 1select) text.
+     * Attempts to return the specified item text from a select or select1.
+     *
      * Will check for text in the following order:<br/>
      * Localized Text (long form) -> Localized Text (no special form) <br />
      * If no textID is available, method will return this item's labelInnerText.
+     *
      * @param sel the selection (item), if <code>null</code> will throw a IllegalArgumentException
      * @return Question Text.  <code>null</code> if no text for this element exists (after all fallbacks).
-     * @throws RunTimeException if this method is called on an element that is NOT a QuestionDef
+     * @throws RuntimeException if this method is called on an element that is NOT a QuestionDef
      * @throws IllegalArgumentException if Selection is <code>null</code>
      */
-    public String getSelectItemText(Selection sel){
-        //throw tantrum if this method is called when it shouldn't be or sel==null
-        if(!(getFormElement() instanceof QuestionDef)) throw new RuntimeException("Can't retrieve question text for non-QuestionDef form elements!");
-        if(sel == null) throw new IllegalArgumentException("Cannot use null as an argument!");
+    public String getSelectItemText(Selection sel) {
+        if (!(getFormElement() instanceof QuestionDef)) throw new RuntimeException("Can't retrieve question text for non-QuestionDef form elements!");
+        if (sel == null) throw new IllegalArgumentException("Cannot use null as an argument!");
 
-        //Just in case the selection hasn't had a chance to be initialized yet.
-        if(sel.index == -1) { sel.attachChoice(this.getQuestion()); }
+        // Just in case the selection hasn't had a chance to be initialized yet.
+        if (sel.index == -1) {
+            sel.attachChoice(getQuestion());
+        }
 
         //check for the null id case and return labelInnerText if it is so.
-        if(sel.choice != null) { // Dynamic chocies may not have been created yet - skip
+        // smap: Dynamic choices may not have been created yet - handle null case
+        if(sel.choice != null) {
             String tid = sel.choice.getTextID();
-            if (tid == null || tid.length() == 0)
-                return substituteStringArgs(sel.choice.getLabelInnerText());
+            if (tid == null || tid.length() == 0) return substituteStringArgs(sel.choice.getLabelInnerText());
 
             //otherwise check for 'long' form of the textID, then for the default form and return
             String returnText;
@@ -347,13 +322,14 @@ public class FormEntryPrompt extends FormEntryCaption {
             if (returnText == null) returnText = getIText(tid, null);
 
             return substituteStringArgs(returnText);
-        } else {   // smap
+        } else {
+            // smap: If choice not loaded yet, use current value
             return sel.xmlValue;
         }
     }
 
     /**
-     * @see getSelectItemText(Selection sel)
+     * @see #getSelectItemText(Selection sel)
      */
     public String getSelectChoiceText(SelectChoice selection){
         return getSelectItemText(selection.selection());
@@ -366,7 +342,7 @@ public class FormEntryPrompt extends FormEntryCaption {
      * @param sel - The Item whose text you're trying to retrieve.
      * @param form - Special text form of Item you're trying to retrieve.
      * @return Special Form Text. <code>null</code> if no text for this element exists (with the specified special form).
-     * @throws RunTimeException if this method is called on an element that is NOT a QuestionDef
+     * @throws RuntimeException if this method is called on an element that is NOT a QuestionDef
      * @throws IllegalArgumentException if <code>sel == null</code>
      */
     public String getSpecialFormSelectItemText(Selection sel,String form){

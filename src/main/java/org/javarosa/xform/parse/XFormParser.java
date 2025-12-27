@@ -16,48 +16,6 @@
 
 package org.javarosa.xform.parse;
 
-import static java.util.Arrays.asList;
-import static java.util.Collections.unmodifiableList;
-import static java.util.Collections.unmodifiableSet;
-import static org.javarosa.core.model.Constants.CONTROL_AUDIO_CAPTURE;
-import static org.javarosa.core.model.Constants.CONTROL_FILE_CAPTURE;
-import static org.javarosa.core.model.Constants.CONTROL_IMAGE_CHOOSE;
-import static org.javarosa.core.model.Constants.CONTROL_INPUT;
-import static org.javarosa.core.model.Constants.CONTROL_OSM_CAPTURE;
-import static org.javarosa.core.model.Constants.CONTROL_RANGE;
-import static org.javarosa.core.model.Constants.CONTROL_RANK;
-import static org.javarosa.core.model.Constants.CONTROL_SECRET;
-import static org.javarosa.core.model.Constants.CONTROL_SELECT_MULTI;
-import static org.javarosa.core.model.Constants.CONTROL_SELECT_ONE;
-import static org.javarosa.core.model.Constants.CONTROL_TRIGGER;
-import static org.javarosa.core.model.Constants.CONTROL_UPLOAD;
-import static org.javarosa.core.model.Constants.CONTROL_VIDEO_CAPTURE;
-import static org.javarosa.core.model.Constants.DATATYPE_CHOICE;
-import static org.javarosa.core.model.Constants.DATATYPE_MULTIPLE_ITEMS;
-import static org.javarosa.core.model.Constants.XFTAG_UPLOAD;
-import static org.javarosa.core.services.ProgramFlow.die;
-import static org.javarosa.xform.parse.Constants.ID_ATTR;
-import static org.javarosa.xform.parse.Constants.NODESET_ATTR;
-import static org.javarosa.xform.parse.Constants.RANK;
-import static org.javarosa.xform.parse.Constants.SELECT;
-import static org.javarosa.xform.parse.Constants.SELECTONE;
-import static org.javarosa.xform.parse.RandomizeHelper.cleanNodesetDefinition;
-import static org.javarosa.xform.parse.RandomizeHelper.cleanSeedDefinition;
-import static org.javarosa.xform.parse.RangeParser.populateQuestionWithRangeAttributes;
-
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.javarosa.core.model.DataBinding;
 import org.javarosa.core.model.FormDef;
 import org.javarosa.core.model.GroupDef;
@@ -86,7 +44,6 @@ import org.javarosa.core.model.osm.OSMTag;
 import org.javarosa.core.model.osm.OSMTagItem;
 import org.javarosa.core.model.util.restorable.Restorable;
 import org.javarosa.core.model.util.restorable.RestoreUtils;
-import org.javarosa.core.reference.InvalidReferenceException;
 import org.javarosa.core.services.locale.Localizer;
 import org.javarosa.core.services.locale.TableLocaleSource;
 import org.javarosa.core.util.CacheTable;
@@ -101,11 +58,13 @@ import org.javarosa.xml.util.InvalidStructureException;
 import org.javarosa.xml.util.UnfullfilledRequirementsException;
 import org.javarosa.xpath.XPathConditional;
 import org.javarosa.xpath.XPathParseTool;
+import org.javarosa.xpath.XPathUnsupportedException;
+import org.javarosa.xpath.expr.XPathExpression;
 import org.javarosa.xpath.expr.XPathFuncExpr;
-import org.javarosa.xpath.expr.XPathNumericLiteral;
 import org.javarosa.xpath.expr.XPathPathExpr;
 import org.javarosa.xpath.expr.XPathStringLiteral;
 import org.javarosa.xpath.parser.XPathSyntaxException;
+import org.jetbrains.annotations.NotNull;
 import org.kxml2.io.KXmlParser;
 import org.kxml2.kdom.Document;
 import org.kxml2.kdom.Element;
@@ -114,6 +73,52 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+
+import kotlin.Pair;
+import static java.util.Arrays.asList;
+import static java.util.Collections.unmodifiableList;
+import static java.util.Collections.unmodifiableSet;
+import static org.javarosa.core.model.Constants.CONTROL_AUDIO_CAPTURE;
+import static org.javarosa.core.model.Constants.CONTROL_FILE_CAPTURE;
+import static org.javarosa.core.model.Constants.CONTROL_IMAGE_CHOOSE;
+import static org.javarosa.core.model.Constants.CONTROL_INPUT;
+import static org.javarosa.core.model.Constants.CONTROL_OSM_CAPTURE;
+import static org.javarosa.core.model.Constants.CONTROL_RANGE;
+import static org.javarosa.core.model.Constants.CONTROL_RANK;
+import static org.javarosa.core.model.Constants.CONTROL_SECRET;
+import static org.javarosa.core.model.Constants.CONTROL_SELECT_MULTI;
+import static org.javarosa.core.model.Constants.CONTROL_SELECT_ONE;
+import static org.javarosa.core.model.Constants.CONTROL_TRIGGER;
+import static org.javarosa.core.model.Constants.CONTROL_UPLOAD;
+import static org.javarosa.core.model.Constants.CONTROL_VIDEO_CAPTURE;
+import static org.javarosa.core.model.Constants.DATATYPE_CHOICE;
+import static org.javarosa.core.model.Constants.DATATYPE_MULTIPLE_ITEMS;
+import static org.javarosa.core.model.Constants.XFTAG_UPLOAD;
+import static org.javarosa.core.services.ProgramFlow.die;
+import static org.javarosa.xform.parse.Constants.ID_ATTR;
+import static org.javarosa.xform.parse.Constants.NODESET_ATTR;
+import static org.javarosa.xform.parse.Constants.RANK;
+import static org.javarosa.xform.parse.Constants.SELECT;
+import static org.javarosa.xform.parse.Constants.SELECTONE;
+import static org.javarosa.xform.parse.RandomizeHelper.cleanNodesetDefinition;
+import static org.javarosa.xform.parse.RangeParser.populateQuestionWithRangeAttributes;
 
 /* droos: i think we need to start storing the contents of the <bind>s in the formdef again */
 
@@ -174,6 +179,15 @@ public class XFormParser implements IXFormParserFunctions {
     private List<String> itextKnownForms;
     private static HashMap<String, IElementHandler> actionHandlers;
 
+    private final List<BindAttributeProcessor> bindAttributeProcessors = new ArrayList<>();
+    private final List<FormDefProcessor> formDefProcessors = new ArrayList<>();
+    private final List<ModelAttributeProcessor> modelAttributeProcessors = new ArrayList<>();
+    private final List<QuestionProcessor> questionProcessors = new ArrayList<>();
+    private final List<XPathProcessor> xpathProcessors = new ArrayList<>();
+    private final List<ExternalDataInstanceProcessor> externalDataInstanceProcessors = new ArrayList<>();;
+
+    public static final List<XPathProcessor> tempXPathProcessors = new ArrayList<>();
+
     /**
      * The string IDs of all instances that are referenced in a instance() function call in the primary instance
      **/
@@ -190,6 +204,8 @@ public class XFormParser implements IXFormParserFunctions {
     public static IAnswerResolver getAnswerResolver() {
         return answerResolver;
     }
+
+    private static final Lock parseLock = new ReentrantLock();
 
     public static void setAnswerResolver(IAnswerResolver answerResolver) {
         XFormParser.answerResolver = answerResolver;
@@ -214,7 +230,7 @@ public class XFormParser implements IXFormParserFunctions {
         groupLevelHandlers = new HashMap<String, IElementHandler>() {{
             put("input", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     // Attributes that are passed through to additionalAttributes but shouldn't lead to warnings.
                     // These are consistently used by clients but are expected in additionalAttributes for historical
                     // reasons.
@@ -224,7 +240,7 @@ public class XFormParser implements IXFormParserFunctions {
             });
             put("range", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseControl((IFormElement) parent, e, CONTROL_RANGE,
                         asList("start", "end", "step") // Prevent warning about unexpected attributes
                     );
@@ -232,49 +248,49 @@ public class XFormParser implements IXFormParserFunctions {
             });
             put("secret", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseControl((IFormElement) parent, e, CONTROL_SECRET);
                 }
             });
             put(SELECT, new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseControl((IFormElement) parent, e, CONTROL_SELECT_MULTI);
                 }
             });
             put(RANK, new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseControl((IFormElement) parent, e, CONTROL_RANK);
                 }
             });
             put(SELECTONE, new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseControl((IFormElement) parent, e, CONTROL_SELECT_ONE);
                 }
             });
             put("group", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseGroup((IFormElement) parent, e, CONTAINER_GROUP);
                 }
             });
             put("repeat", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseGroup((IFormElement) parent, e, CONTAINER_REPEAT);
                 }
             });
             put("trigger", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseControl((IFormElement) parent, e, CONTROL_TRIGGER);
                 }
             }); //multi-purpose now; need to dig deeper
             put(XFTAG_UPLOAD, new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseUpload((IFormElement) parent, e, CONTROL_UPLOAD);
                 }
             });
@@ -292,7 +308,7 @@ public class XFormParser implements IXFormParserFunctions {
         topLevelHandlers = new HashMap<String, IElementHandler>() {{
             put("model", new IElementHandler() {
                 @Override
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseModel(e);
                 }
             });
@@ -366,12 +382,12 @@ public class XFormParser implements IXFormParserFunctions {
         _instDoc = instance;
     }
 
-    public FormDef parse(String lastSavedSrc) throws IOException {
+    public FormDef parse(String lastSavedSrc) throws ParseException {
         return parse(null, lastSavedSrc);
     }
 
 
-    public FormDef parse() throws IOException {
+    public FormDef parse() throws ParseException {
         return parse(null, null);
     }
 
@@ -380,24 +396,86 @@ public class XFormParser implements IXFormParserFunctions {
      * @param lastSavedSrc The src of the last-saved instance of this form (for auto-filling). If null,
      *                     no data will be loaded and the instance will be blank.
      */
-    public FormDef parse(String formXmlSrc, String lastSavedSrc) throws IOException {
-        if (_f == null) {
-            logger.info("Parsing form...");
-
-            if (_xmldoc == null) {
-                _xmldoc = getXMLDocument(_reader, stringCache);
+    public FormDef parse(String formXmlSrc, String lastSavedSrc) throws ParseException {
+        try {
+            if (!parseLock.tryLock()) {
+                throw new IllegalStateException("Another XForm is being parsed!");
             }
 
-            parseDoc(formXmlSrc, buildNamespacesMap(_xmldoc.getRootElement()), lastSavedSrc);
+            tempXPathProcessors.addAll(xpathProcessors);
 
-            //load in a custom xml instance, if applicable
-            if (_instReader != null) {
-                loadXmlInstance(_f, _instReader);
-            } else if (_instDoc != null) {
-                loadXmlInstance(_f, _instDoc);
+            if (_f == null) {
+                logger.info("Parsing form...");
+
+                if (_xmldoc == null) {
+                    try {
+                        _xmldoc = getXMLDocument(_reader, stringCache);
+                    } catch (IOException e) {
+                        throw new ParseException("IO Exception during parse! " + e.getMessage());
+                    }
+                }
+
+                parseDoc(formXmlSrc, buildNamespacesMap(_xmldoc.getRootElement()), lastSavedSrc);
+
+                //load in a custom xml instance, if applicable
+                if (_instReader != null) {
+                    try {
+                        loadXmlInstance(_f, _instReader);
+                    } catch (IOException e) {
+                        throw new ParseException("IO Exception during parse! " + e.getMessage());
+                    }
+                } else if (_instDoc != null) {
+                    loadXmlInstance(_f, _instDoc);
+                }
             }
+
+            for (FormDefProcessor formDefProcessor : formDefProcessors) {
+                formDefProcessor.processFormDef(_f);
+            }
+
+            return _f;
+        } finally {
+            tempXPathProcessors.clear();
+            parseLock.unlock();
         }
-        return _f;
+    }
+
+    public void addProcessor(Processor processor) {
+        if (processor instanceof BindAttributeProcessor) {
+            addBindAttributeProcessor((BindAttributeProcessor) processor);
+        }
+
+        if (processor instanceof FormDefProcessor) {
+            addFormDefProcessor((FormDefProcessor) processor);
+        }
+
+        if (processor instanceof ModelAttributeProcessor) {
+            addModelAttributeProcessor((ModelAttributeProcessor) processor);
+        }
+
+        if (processor instanceof QuestionProcessor) {
+            questionProcessors.add((QuestionProcessor) processor);
+        }
+
+        if (processor instanceof XPathProcessor) {
+            xpathProcessors.add((XPathProcessor) processor);
+        }
+
+        if (processor instanceof ExternalDataInstanceProcessor) {
+            externalDataInstanceProcessors.add((ExternalDataInstanceProcessor) processor);
+        }
+    }
+
+    public void addBindAttributeProcessor(BindAttributeProcessor bindAttributeProcessor) {
+        bindAttributeProcessors.add(bindAttributeProcessor);
+    }
+
+    public void addFormDefProcessor(FormDefProcessor formDefProcessor) {
+        formDefProcessors.add(formDefProcessor);
+    }
+
+    public void addModelAttributeProcessor(ModelAttributeProcessor modelAttributeProcessor) {
+        modelAttributeProcessors.add(modelAttributeProcessor);
     }
 
     /**
@@ -471,7 +549,7 @@ public class XFormParser implements IXFormParserFunctions {
         return doc;
     }
 
-    private void parseDoc(String formXmlSrc, Map<String, String> namespacePrefixesByUri, String lastSavedSrc) {
+    private void parseDoc(String formXmlSrc, Map<String, String> namespacePrefixesByUri, String lastSavedSrc) throws ParseException {
         final StopWatch codeTimer = StopWatch.start();
         _f = new FormDef();
         _f.setFormXmlPath(formXmlSrc);
@@ -501,11 +579,14 @@ public class XFormParser implements IXFormParserFunctions {
                 // instance() call
                 if (referencedInstanceIds.contains(instanceId)) {
                     if (instanceSrc != null) {
-                        final ExternalDataInstance externalDataInstance;
+                        ExternalDataInstance externalDataInstance;
                         try {
                             externalDataInstance = ExternalDataInstance.build(instanceSrc, instanceId);
-                        } catch (IOException | UnfullfilledRequirementsException | InvalidStructureException |
-                            XmlPullParserException | InvalidReferenceException e) {
+                            for (ExternalDataInstanceProcessor processor : externalDataInstanceProcessors) {
+                                processor.processInstance(externalDataInstance);
+                            }
+
+                        } catch (IOException | UnfullfilledRequirementsException | InvalidStructureException | XmlPullParserException e) {
                             String msg = "Unable to parse external secondary instance";
                             logger.error(msg, e);
                             throw new XFormParseException(msg + ": " + e.toString(), instance);
@@ -586,7 +667,7 @@ public class XFormParser implements IXFormParserFunctions {
         "delHeader"
     )));
 
-    private void parseElement(Element e, Object parent, HashMap<String, IElementHandler> handlers) {
+    private void parseElement(Element e, Object parent, HashMap<String, IElementHandler> handlers) throws ParseException {
         String name = e.getName();
 
         IElementHandler eh = handlers.get(name);
@@ -651,7 +732,19 @@ public class XFormParser implements IXFormParserFunctions {
     }
 
     //for ease of parsing, we assume a model comes before the controls, which isn't necessarily mandated by the xforms spec
-    private void parseModel(Element e) {
+    private void parseModel(Element e) throws XFormParser.ParseException {
+        for (ModelAttributeProcessor modelAttributeProcessor : modelAttributeProcessors) {
+            for (int i = 0; i < e.getAttributeCount(); i++) {
+                String namespace = e.getAttributeNamespace(i);
+                String name = e.getAttributeName(i);
+                String value = e.getAttributeValue(i);
+
+                if (modelAttributeProcessor.getModelAttributes().contains(new Pair<>(namespace, name))) {
+                    modelAttributeProcessor.processModelAttribute(name, value);
+                }
+            }
+        }
+
         List<String> usedAtts = new ArrayList<>(); //no attributes parsed in title.
         List<Element> delayedParseElements = new ArrayList<>();
 
@@ -723,7 +816,7 @@ public class XFormParser implements IXFormParserFunctions {
      * event attribute and location in the xform are both valid, and then invokes the more specific
      * handler that is provided.
      */
-    private void parseAction(Element e, Object parent, IElementHandler specificHandler) {
+    private void parseAction(Element e, Object parent, IElementHandler specificHandler) throws ParseException {
         // Check that all events registered to trigger this action are valid events that we support
         List<String> validEvents = getValidEventNames(e.getAttributeValue(null, EVENT_ATTR));
 
@@ -796,7 +889,7 @@ public class XFormParser implements IXFormParserFunctions {
                 value = e.getText(0);
             }
 
-            action = new SetValueAction(treeref, value);
+            action = new SetValueAction(treeref, new XPathStringLiteral(value));
         } else {
             try {
                 action = new SetValueAction(treeref, valueExpression.equals("") ? new XPathStringLiteral("")
@@ -908,7 +1001,7 @@ public class XFormParser implements IXFormParserFunctions {
         }
     }
 
-    protected QuestionDef parseUpload(IFormElement parent, Element e, int controlUpload) {
+    protected QuestionDef parseUpload(IFormElement parent, Element e, int controlUpload) throws ParseException {
         // get media type value
         String mediaType = e.getAttributeValue(null, "mediatype");
         // parse the control
@@ -1006,11 +1099,11 @@ public class XFormParser implements IXFormParserFunctions {
         return tags;
     }
 
-    private QuestionDef parseControl(IFormElement parent, Element e, int controlType) {
+    private QuestionDef parseControl(IFormElement parent, Element e, int controlType) throws ParseException {
         return parseControl(parent, e, controlType, null, null);
     }
 
-    private QuestionDef parseControl(IFormElement parent, Element e, int controlType, List<String> additionalUsedAtts) {
+    private QuestionDef parseControl(IFormElement parent, Element e, int controlType, List<String> additionalUsedAtts) throws ParseException {
         return parseControl(parent, e, controlType, additionalUsedAtts, null);
     }
 
@@ -1026,7 +1119,7 @@ public class XFormParser implements IXFormParserFunctions {
      * @return a {@link org.javarosa.core.model.QuestionDef} representing the form control element
      */
     private QuestionDef parseControl(IFormElement parent, Element e, int controlType, List<String> additionalUsedAtts,
-                                     List<String> passedThroughAtts) {
+                                     List<String> passedThroughAtts) throws ParseException {
         final QuestionDef question = questionForControlType(controlType);
         question.setID(serialQuestionID++); //until we come up with a better scheme
 
@@ -1118,6 +1211,7 @@ public class XFormParser implements IXFormParserFunctions {
 
         processAdditionalAttributes(question, e, usedAtts, passedThroughAtts);
 
+        questionProcessors.stream().forEach(questionProcessor -> questionProcessor.processQuestion(question));
         return question;
     }
 
@@ -1361,7 +1455,7 @@ public class XFormParser implements IXFormParserFunctions {
                             String questionType = !isMultipleItems ? SELECTONE :
                                 (q.getControlType() == CONTROL_SELECT_MULTI ? SELECT : RANK);
                             triggerWarning(questionType + " question <value>s [" + value + "] " +
-                                    (isMultipleItems ? "cannot" : "should not") + " contain spaces, and are recommended not to contain apostraphes/quotation marks",
+                                    (isMultipleItems ? "cannot" : "should not") + " contain spaces, and are recommended not to contain apostrophes/quotation marks",
                                 getVagueLocation(child));
                             break;
                         }
@@ -1416,14 +1510,24 @@ public class XFormParser implements IXFormParserFunctions {
         if (nodesetStr == null)
             throw new RuntimeException("No nodeset attribute in element: [" + e.getName() + "]. This is required. (Element Printout:" + XFormSerializer.elementToString(e) + ")");
 
-        if (nodesetStr.startsWith("randomize(")) {
-            itemset.randomize = true;
-            String seedStr = cleanSeedDefinition(nodesetStr);
-            if (seedStr != null && seedStr.matches("\\d*\\.?\\d+"))
-                itemset.randomSeedNumericExpr = new XPathNumericLiteral(Double.parseDouble(seedStr));
-            else if (seedStr != null)
-                itemset.randomSeedPathExpr = XPathReference.getPathExpr(seedStr);
-            nodesetStr = cleanNodesetDefinition(nodesetStr);
+        // Handle choice randomization
+        try {
+            XPathExpression nodesetExpr = XPathParseTool.parseXPath(nodesetStr);
+            if (nodesetExpr instanceof XPathFuncExpr) {
+                XPathFuncExpr nodesetFuncExpr = (XPathFuncExpr) nodesetExpr;
+                if (Objects.equals(nodesetFuncExpr.id.name, "randomize")) {
+                    itemset.randomize = true;
+
+                    if (nodesetFuncExpr.args.length == 2) {
+                        itemset.randomSeedExpr = nodesetFuncExpr.args[1];
+                    }
+                    nodesetStr = cleanNodesetDefinition(nodesetStr);
+                } else {
+                    throw new XPathUnsupportedException("The only function that may be used in a nodeset expression is randomize().");
+                }
+            }
+        } catch (XPathSyntaxException exception) {
+            throw new XPathUnsupportedException("Unsupported nodeset expression: " + nodesetStr);
         }
 
         XPathPathExpr path = XPathReference.getPathExpr(nodesetStr);
@@ -1521,7 +1625,7 @@ public class XFormParser implements IXFormParserFunctions {
 
     }
 
-    private void parseGroup(IFormElement parent, Element e, int groupType) {
+    private void parseGroup(IFormElement parent, Element e, int groupType) throws ParseException {
         GroupDef group = new GroupDef();
         group.setID(serialQuestionID++); //until we come up with a better scheme
         IDataReference dataRef = null;
@@ -1874,9 +1978,9 @@ public class XFormParser implements IXFormParserFunctions {
         return false;
     }
 
-    private DataBinding processStandardBindAttributes(List<String> usedAtts, List<String> passedThroughAtts, Element element) {
+    private DataBinding processStandardBindAttributes(List<String> usedAtts, List<String> passedThroughAtts, Element element, List<BindAttributeProcessor> bindAttributeProcessors) {
         return new StandardBindAttributesProcessor(typeMappings).
-            createBinding(this, _f, usedAtts, passedThroughAtts, element);
+            createBinding(this, _f, usedAtts, passedThroughAtts, element, bindAttributeProcessors);
     }
 
     /**
@@ -1908,7 +2012,7 @@ public class XFormParser implements IXFormParserFunctions {
     ));
 
     private void parseBind(Element element) {
-        final DataBinding binding = processStandardBindAttributes(usedAtts, passedThroughAtts, element);
+        final DataBinding binding = processStandardBindAttributes(usedAtts, passedThroughAtts, element, bindAttributeProcessors);
 
         // Warn of unused attributes of parent element
         if (XFormUtils.showUnusedAttributeWarning(element, usedAtts)) {
@@ -2211,7 +2315,7 @@ public class XFormParser implements IXFormParserFunctions {
         actionHandlers.put(
             name,
             new IElementHandler() {
-                public void handle(XFormParser p, Element e, Object parent) {
+                public void handle(XFormParser p, Element e, Object parent) throws ParseException {
                     p.parseAction(e, parent, specificHandler);
                 }
             }
@@ -2370,5 +2474,69 @@ public class XFormParser implements IXFormParserFunctions {
 
     public interface ErrorCallback {
         void accept(String message);
+    }
+
+    public interface Processor {
+
+    }
+
+    public interface XPathProcessor extends Processor {
+        void processXPath(@NotNull XPathExpression xPathExpression);
+    }
+
+    public interface FormDefProcessor extends Processor {
+        void processFormDef(FormDef formDef) throws ParseException;
+    }
+
+    public interface BindAttributeProcessor extends Processor {
+
+        @NotNull Set<@NotNull Pair<@NotNull String, @NotNull String>> getBindAttributes();
+
+        void processBindAttribute(@NotNull String name, @NotNull String value, @NotNull DataBinding binding);
+    }
+
+    public interface ModelAttributeProcessor extends Processor {
+
+        @NotNull Set<@NotNull Pair<@NotNull String, @NotNull String>> getModelAttributes();
+
+        void processModelAttribute(@NotNull String name, @NotNull String value) throws ParseException;
+    }
+
+    public interface QuestionProcessor extends Processor {
+        void processQuestion(@NotNull QuestionDef question);
+    }
+
+    public interface ExternalDataInstanceProcessor extends Processor {
+        void processInstance(@NotNull ExternalDataInstance instance);
+    }
+
+    public static class ParseException extends Exception {
+
+        public ParseException() {
+            super();
+        }
+
+        public ParseException(String message) {
+            super(message);
+        }
+    }
+
+    public static class MissingModelAttributeException extends ParseException {
+
+        private final String namespace;
+        private final String name;
+
+        public MissingModelAttributeException(String namespace, String name) {
+            this.namespace = namespace;
+            this.name = name;
+        }
+
+        public String getNamespace() {
+            return namespace;
+        }
+
+        public String getName() {
+            return name;
+        }
     }
 }

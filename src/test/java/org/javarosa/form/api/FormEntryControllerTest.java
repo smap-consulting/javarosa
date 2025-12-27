@@ -1,25 +1,25 @@
 package org.javarosa.form.api;
 
-import org.javarosa.core.test.Scenario;
-import org.junit.Test;
-
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.javarosa.core.test.Scenario.getRef;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.group;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.Scenario.getRef;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.group;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 import static org.javarosa.form.api.FormEntryController.EVENT_GROUP;
 import static org.javarosa.form.api.FormEntryController.EVENT_QUESTION;
 import static org.javarosa.form.api.FormEntryController.EVENT_REPEAT;
+
+import org.javarosa.test.Scenario;
+import org.junit.Test;
 
 public class FormEntryControllerTest {
 
@@ -55,10 +55,10 @@ public class FormEntryControllerTest {
 
         assertThat(controller.stepToNextEvent(), is(EVENT_REPEAT));
         assertThat(controller.stepToNextEvent(), is(EVENT_QUESTION));
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[0]/question1[0]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[1]/question1[1]")));
 
         controller.jumpToNewRepeatPrompt();
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[1]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[2]")));
     }
 
     @Test
@@ -102,10 +102,10 @@ public class FormEntryControllerTest {
 
         assertThat(controller.stepToNextEvent(), is(EVENT_REPEAT));
         assertThat(controller.stepToNextEvent(), is(EVENT_QUESTION));
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[0]/question1[0]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[1]/question1[1]")));
 
         controller.jumpToNewRepeatPrompt();
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[1]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[2]")));
     }
 
     @Test
@@ -152,10 +152,10 @@ public class FormEntryControllerTest {
         assertThat(controller.stepToNextEvent(), is(EVENT_QUESTION));
         assertThat(controller.stepToNextEvent(), is(EVENT_REPEAT));
         assertThat(controller.stepToNextEvent(), is(EVENT_QUESTION));
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[0]/repeat2[0]/question3[0]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[1]/repeat2[1]/question3[1]")));
 
         controller.jumpToNewRepeatPrompt();
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[0]/repeat2[1]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat1[1]/repeat2[2]")));
     }
 
     @Test
@@ -195,10 +195,10 @@ public class FormEntryControllerTest {
         assertThat(controller.stepToNextEvent(), is(EVENT_REPEAT));
         assertThat(controller.stepToNextEvent(), is(EVENT_GROUP));
         assertThat(controller.stepToNextEvent(), is(EVENT_QUESTION));
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[0]/group[0]/question1[0]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[1]/group[1]/question1[1]")));
 
         controller.jumpToNewRepeatPrompt();
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[1]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/repeat[2]")));
     }
 
     @Test
@@ -225,9 +225,9 @@ public class FormEntryControllerTest {
 
         FormEntryController controller = new FormEntryController(new FormEntryModel(scenario.getFormDef()));
         assertThat(controller.stepToNextEvent(), is(EVENT_QUESTION));
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/question1[0]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/question1[1]")));
 
         controller.jumpToNewRepeatPrompt();
-        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/question1[0]")));
+        assertThat(controller.getModel().getFormIndex().getReference(), is(getRef("/data/question1[1]")));
     }
 }

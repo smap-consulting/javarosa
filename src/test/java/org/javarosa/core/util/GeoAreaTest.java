@@ -18,25 +18,26 @@ package org.javarosa.core.util;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.number.IsCloseTo.closeTo;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 import static org.junit.Assert.assertThat;
 
 import java.io.IOException;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 
 public class GeoAreaTest {
     @Test
-    public void area_isComputedForGeoshape() throws IOException {
+    public void area_isComputedForGeoshape() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("geoshape area", html(
             head(
                 title("Geoshape area"),
@@ -60,7 +61,7 @@ public class GeoAreaTest {
     }
 
     @Test
-    public void area_isComputedForGeopointNodeset() throws IOException {
+    public void area_isComputedForGeopointNodeset() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("geopoint nodeset area", html(
             head(
                 title("Geopoint nodeset area"),
@@ -100,7 +101,7 @@ public class GeoAreaTest {
     }
 
     @Test
-    public void area_isComputedForString() throws IOException {
+    public void area_isComputedForString() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("string area", html(
             head(
                 title("String area"),
@@ -122,6 +123,9 @@ public class GeoAreaTest {
                     bind("/data/concat").type("string").calculate("concat(/data/point1, ';', /data/point2, ';', /data/point3, ';', /data/point4, ';', /data/point5)"),
                     bind("/data/area").type("decimal").calculate("area(/data/concat)")
                 )
+            ),
+            body(
+                input("/data/point1")
             )
         ));
 
@@ -131,7 +135,7 @@ public class GeoAreaTest {
     }
 
     @Test
-    public void area_whenShapeHasFewerThanThreePoints_isZero() throws IOException {
+    public void area_whenShapeHasFewerThanThreePoints_isZero() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("geoshape area", html(
             head(
                 title("Geoshape area"),

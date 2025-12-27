@@ -15,6 +15,7 @@ import org.javarosa.form.api.FormEntryController;
 import org.javarosa.form.api.FormEntryModel;
 import org.javarosa.form.api.FormEntryPrompt;
 import org.javarosa.xform.parse.FormParserHelper;
+import org.javarosa.xform.parse.XFormParser;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Scope;
@@ -32,9 +33,9 @@ public class FormDefValidateBenchmark {
         FormDef formDef;
 
         @Setup(Level.Trial)
-        public void initialize() throws IOException {
+        public void initialize() throws IOException, XFormParser.ParseException {
             Path resourcePath = BenchmarkUtils.getNigeriaWardsXMLWithExternal2ndryInstance();
-            formDef = FormParserHelper.parse(resourcePath);
+            formDef = FormParserHelper.parse(resourcePath.toFile());
             FormEntryModel formEntryModel = new FormEntryModel(formDef);
             FormEntryController formEntryController = new FormEntryController(formEntryModel);
             formEntryController.stepToNextEvent();
@@ -45,7 +46,7 @@ public class FormDefValidateBenchmark {
                 //Resolve Dynamic Choices
                 ItemsetBinding itemsetBinding = question.getDynamicChoices();
                 if (itemsetBinding != null) {
-                    formDef.populateDynamicChoices(itemsetBinding, (TreeReference) question.getBind().getReference());
+                    itemsetBinding.getChoices(formDef, (TreeReference) question.getBind().getReference());
                 }
                 IAnswerData answer = BenchmarkUtils.getStubAnswer(formEntryPrompt.getQuestion());
                 formEntryController.answerQuestion(questionIndex, answer, true);
@@ -57,7 +58,7 @@ public class FormDefValidateBenchmark {
 
     @Benchmark
     public void benchmarkFormDefValidate(FormDefValidateState state, Blackhole bh) {
-        ValidateOutcome validateOutcome = state.formDef.validate(true);
+        ValidateOutcome validateOutcome = state.formDef.validate();
         bh.consume(validateOutcome);
     }
 }

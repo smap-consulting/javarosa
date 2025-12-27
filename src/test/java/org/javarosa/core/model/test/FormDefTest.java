@@ -16,34 +16,40 @@
 
 package org.javarosa.core.model.test;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.javarosa.core.test.AnswerDataMatchers.stringAnswer;
-import static org.javarosa.core.test.Scenario.AnswerResult.CONSTRAINT_VIOLATED;
-import static org.javarosa.core.test.Scenario.AnswerResult.OK;
-import static org.javarosa.core.test.Scenario.getRef;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.item;
-import static org.javarosa.core.util.XFormsElement.label;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.select1;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
-import static org.javarosa.test.utils.ResourcePathHelper.r;
-import static org.junit.Assert.assertThat;
+import static org.javarosa.test.Scenario.AnswerResult.CONSTRAINT_VIOLATED;
+import static org.javarosa.test.Scenario.AnswerResult.OK;
+import static org.javarosa.test.Scenario.getRef;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.item;
+import static org.javarosa.test.XFormsElement.label;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.select1;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
+import static org.javarosa.test.ResourcePathHelper.r;
 
 import java.io.IOException;
-import org.hamcrest.MatcherAssert;
+import java.util.ArrayList;
+import java.util.List;
 import org.hamcrest.Matchers;
 import org.javarosa.core.model.FormDef;
-import org.javarosa.core.test.Scenario;
-import org.javarosa.core.util.XFormsElement;
+import org.javarosa.core.model.FormIndex;
+import org.javarosa.core.model.condition.EvaluationContext;
+import org.javarosa.core.model.condition.IFunctionHandler;
+import org.javarosa.core.model.instance.TreeReference;
+import org.javarosa.test.Scenario;
+import org.javarosa.test.XFormsElement;
 import org.javarosa.form.api.FormEntryCaption;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 /**
  * See testAnswerConstraint() for an example of how to write the
@@ -51,7 +57,7 @@ import org.junit.Test;
  */
 public class FormDefTest {
     @Test
-    public void enforces_constraints_defined_in_a_field() {
+    public void enforces_constraints_defined_in_a_field() throws XFormParser.ParseException {
         Scenario scenario = Scenario.init(r("ImageSelectTester.xhtml"));
         scenario.next();
         scenario.next();
@@ -63,7 +69,7 @@ public class FormDefTest {
     }
 
     @Test
-    public void enforcesConstraints_whenInstanceIsDeserialized() throws IOException {
+    public void enforcesConstraints_whenInstanceIsDeserialized() throws IOException, XFormParser.ParseException {
         XFormsElement formDef = html(
             head(
                 title("Some form"),
@@ -96,7 +102,7 @@ public class FormDefTest {
 
     //region Repeat relevance
     @Test
-    public void repeatRelevanceChanges_whenDependentValuesOfRelevanceExpressionChange() throws IOException {
+    public void repeatRelevanceChanges_whenDependentValuesOfRelevanceExpressionChange() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Repeat relevance - dynamic expression", html(
             head(
                 title("Repeat relevance - dynamic expression"),
@@ -107,25 +113,25 @@ public class FormDefTest {
                             t("q1"))
                     )),
                     bind("/data/repeat1").relevant("/data/selectYesNo = 'yes'")
-                ),
-                body(
-                    select1("/data/selectYesNo",
-                        item("yes", "Yes"),
-                        item("no", "No")),
-                    repeat("/data/repeat1",
-                        input("/data/repeat1/q1")
-                    )
-                ))));
+                )),
+            body(
+                select1("/data/selectYesNo",
+                    item("yes", "Yes"),
+                    item("no", "No")),
+                repeat("/data/repeat1",
+                    input("/data/repeat1/q1")
+                )
+            )));
         FormDef formDef = scenario.getFormDef();
 
-        assertThat(formDef.isRepeatRelevant(getRef("/data/repeat1[0]")), is(false));
+        assertThat(formDef.isRepeatRelevant(getRef("/data/repeat1[1]")), is(false));
 
         scenario.answer("/data/selectYesNo", "yes");
-        assertThat(formDef.isRepeatRelevant(getRef("/data/repeat1[0]")), is(true));
+        assertThat(formDef.isRepeatRelevant(getRef("/data/repeat1[1]")), is(true));
     }
 
     @Test
-    public void repeatIsIrrelevant_whenRelevanceSetToFalse() throws IOException {
+    public void repeatIsIrrelevant_whenRelevanceSetToFalse() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Repeat relevance - false()", html(
             head(
                 title("Repeat relevance - false()"),
@@ -135,19 +141,19 @@ public class FormDefTest {
                             t("q1"))
                     )),
                     bind("/data/repeat1").relevant("false()")
-                ),
-                body(
-                    repeat("/data/repeat1",
-                        input("/data/repeat1/q1")
-                    )
-                ))));
+                )),
+            body(
+                repeat("/data/repeat1",
+                    input("/data/repeat1/q1")
+                )
+            )));
         FormDef formDef = scenario.getFormDef();
 
         assertThat(formDef.isRepeatRelevant(getRef("/data/repeat1[0]")), is(false));
     }
 
     @Test
-    public void repeatRelevanceChanges_whenDependentValuesOfGrandparentRelevanceExpressionChange() throws IOException {
+    public void repeatRelevanceChanges_whenDependentValuesOfGrandparentRelevanceExpressionChange() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Repeat relevance - dynamic expression", html(
             head(
                 title("Repeat relevance - dynamic expression"),
@@ -162,15 +168,15 @@ public class FormDefTest {
                         )
                     )),
                     bind("/data/outer").relevant("/data/selectYesNo = 'yes'")
-                ),
-                body(
-                    select1("/data/selectYesNo",
-                        item("yes", "Yes"),
-                        item("no", "No")),
-                    repeat("/data/outer/inner/repeat1",
-                        input("/data/outer/inner/repeat1/q1")
-                    )
-                ))));
+                )),
+            body(
+                select1("/data/selectYesNo",
+                    item("yes", "Yes"),
+                    item("no", "No")),
+                repeat("/data/outer/inner/repeat1",
+                    input("/data/outer/inner/repeat1/q1")
+                )
+            )));
         FormDef formDef = scenario.getFormDef();
 
         assertThat(formDef.isRepeatRelevant(getRef("/data/outer/inner/repeat1[0]")), is(false));
@@ -180,7 +186,7 @@ public class FormDefTest {
     }
 
     @Test
-    public void repeatIsIrrelevant_whenGrandparentRelevanceSetToFalse() throws IOException {
+    public void repeatIsIrrelevant_whenGrandparentRelevanceSetToFalse() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Repeat relevance - false()", html(
             head(
                 title("Repeat relevance - false()"),
@@ -195,19 +201,19 @@ public class FormDefTest {
                         )
                     )),
                     bind("/data/outer").relevant("false()")
-                ),
-                body(
-                    repeat("/data/outer/inner/repeat1",
-                        input("/data/outer/inner/repeat1/q1")
-                    )
-                ))));
+                )),
+            body(
+                repeat("/data/outer/inner/repeat1",
+                    input("/data/outer/inner/repeat1/q1")
+                )
+            )));
         FormDef formDef = scenario.getFormDef();
 
         assertThat(formDef.isRepeatRelevant(getRef("/data/outer/inner/repeat1[0]")), is(false));
     }
 
     @Test
-    public void nestedRepeatRelevance_updatesBasedOnParentPosition() throws IOException {
+    public void nestedRepeatRelevance_updatesBasedOnParentPosition() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Nested repeat relevance", html(
             head(
                 title("Nested repeat relevance"),
@@ -230,45 +236,110 @@ public class FormDefTest {
                     )),
                     bind("/data/relevance-condition").type("string"),
                     bind("/data/outer/inner").relevant("position(..) mod 2 = /data/relevance-condition")
+                )),
+            body(
+                repeat("/data/outer",
+                    repeat("/data/outer/inner",
+                        input("/data/outer/inner/q1")
+                    )
                 ),
-                body(
-                    repeat("/data/outer",
-                        repeat("/data/outer/inner",
-                            input("/data/outer/inner/q1")
-                        )
-                    ),
-                    input("/data/relevance-condition")
-                ))));
+                input("/data/relevance-condition")
+            )));
 
 
         scenario.next();
 
-        // For ref /data/outer[0]/inner[0], the parent position is 1 so the boolean expression is false. That means
-        // none of the inner groups in /data/outer[0] can be relevant.
-        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[0]")));
-
-        scenario.next();
+        // For ref /data/outer[1]/inner[1], the parent position is 1 so the boolean expression is false. That means
+        // none of the inner groups in /data/outer[1] can be relevant.
         assertThat(scenario.refAtIndex(), is(getRef("/data/outer[1]")));
 
         scenario.next();
-        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[1]/inner[0]")));
+        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[2]")));
 
         scenario.next();
-        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[1]/inner[0]/q1[0]")));
+        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[2]/inner[1]")));
+
+        scenario.next();
+        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[2]/inner[1]/q1[1]")));
 
         scenario.answer("/data/relevance-condition", "1");
 
         scenario.jumpToBeginningOfForm();
         scenario.next();
-        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[0]")));
+        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[1]")));
 
         scenario.next();
-        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[0]/inner[0]")));
+        assertThat(scenario.refAtIndex(), is(getRef("/data/outer[1]/inner[1]")));
+    }
+
+    @Test
+    public void innerRepeatGroupIsIrrelevant_whenItsParentRepeatGroupDoesNotExist() throws IOException, XFormParser.ParseException {
+        Scenario scenario = Scenario.init("Nested repeat relevance", html(
+            head(
+                title("Nested repeat relevance"),
+                model(
+                    mainInstance(t("data id=\"nested-repeat-relevance\"",
+                        t("outer",
+                            t("inner",
+                                t("q1")
+                            )
+                        )
+                    ))
+                )),
+            body(
+                repeat("/data/outer",
+                    repeat("/data/outer/inner",
+                        input("/data/outer/inner/q1")
+                    )
+                )
+            )));
+
+
+        FormDef formDef = scenario.getFormDef();
+        // outer[2] does not exist at this moment, we only have outer[1]. Checking if its inner repeat group is relevant should be possible and return false.
+        assertThat(formDef.isRepeatRelevant(getRef("/data/outer[2]/inner[1]")), is(false));
     }
     //endregion
 
     @Test
-    public void fillTemplateString_resolvesRelativeReferences() throws IOException {
+    public void canCreateRepeat_returnsFalse_when_repeatCountSetButTheGroupItBelongsToDoesNotExist() throws IOException, XFormParser.ParseException {
+        Scenario scenario = Scenario.init("Nested repeat relevance", html(
+            head(
+                title("Nested repeat relevance"),
+                model(
+                    mainInstance(t("data id=\"nested-repeat-relevance\"",
+                        t("outer",
+                            t("inner_count"),
+                            t("inner",
+                                t("question")
+                            )
+                        )
+                    )),
+                    bind("/data/outer/inner_count").type("string").calculate("5")
+                )),
+            body(
+                repeat("/data/outer",
+                    repeat("/data/outer/inner", "/data/outer/inner_count",
+                        input("/data/outer/inner/question")
+                    )
+                )
+            )));
+
+        scenario.next();
+        FormIndex outerGroupIndex = scenario.getCurrentIndex();
+
+        scenario.next();
+        TreeReference innerGroupRef = scenario.refAtIndex();
+        FormIndex index = scenario.getCurrentIndex();
+
+        FormDef formDef = scenario.getFormDef();
+        formDef.deleteRepeat(outerGroupIndex);
+
+        assertThat(formDef.canCreateRepeat(innerGroupRef, index), is(false));
+    }
+
+    @Test
+    public void fillTemplateString_resolvesRelativeReferences() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("<output> with relative ref", html(
             head(
                 title("output with relative ref"),
@@ -293,24 +364,24 @@ public class FormDefTest {
         scenario.next();
 
         FormEntryCaption caption = new FormEntryCaption(scenario.getFormDef(), scenario.getCurrentIndex());
-        MatcherAssert.assertThat(caption.getQuestionText(), is("Position: 1"));
+        assertThat(caption.getQuestionText(), is("Position: 1"));
 
         scenario.next();
         scenario.createNewRepeat();
         scenario.next();
 
         caption = new FormEntryCaption(scenario.getFormDef(), scenario.getCurrentIndex());
-        MatcherAssert.assertThat(caption.getQuestionText(), is("Position: 2"));
+        assertThat(caption.getQuestionText(), is("Position: 2"));
     }
 
     @Test
-    public void fillTemplateString_resolvesRelativeReferences_inItext() throws IOException {
+    public void fillTemplateString_resolvesRelativeReferences_inItext() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("<output> with relative ref in translation", html(
             head(
                 title("output with relative ref in translation"),
                 model(
                     t("itext", t("translation lang=\"Français\"",
-                        t("text id=\"/data/repeat/position_in_label:label",
+                        t("text id=\"/data/repeat/position_in_label:label\"",
                             t("value", "Position: <output value=\"../position\"/>"))
                     )),
                     mainInstance(t("data id=\"relative-output\"",
@@ -333,13 +404,63 @@ public class FormDefTest {
         scenario.next();
 
         FormEntryCaption caption = new FormEntryCaption(scenario.getFormDef(), scenario.getCurrentIndex());
-        MatcherAssert.assertThat(caption.getQuestionText(), is("Position: 1"));
+        assertThat(caption.getQuestionText(), is("Position: 1"));
 
         scenario.next();
         scenario.createNewRepeat();
         scenario.next();
 
         caption = new FormEntryCaption(scenario.getFormDef(), scenario.getCurrentIndex());
-        MatcherAssert.assertThat(caption.getQuestionText(), is("Position: 2"));
+        assertThat(caption.getQuestionText(), is("Position: 2"));
+    }
+
+    @Test
+    public void canAddFunctionHandlersBeforeInitialize() throws Exception {
+        FormDef formDef = Scenario.createFormDef("custom-func-form", html(
+            head(
+                title("custom-func-form"),
+                model(
+                    mainInstance(t("data",
+                        t("calculate"),
+                        t("input")
+                    )),
+                    bind("/data/calculate").type("string").calculate("custom-func()")
+                )
+            ),
+            body(
+                input("/data/input",
+                    label("/data/calculate")
+                )
+            )
+        ));
+
+        formDef.getEvaluationContext().addFunctionHandler(new IFunctionHandler() {
+            @Override
+            public String getName() {
+                return "custom-func";
+            }
+
+            @Override
+            public List<Class[]> getPrototypes() {
+                return new ArrayList<Class[]>();
+            }
+
+            @Override
+            public boolean rawArgs() {
+                return true;
+            }
+
+            @Override
+            public boolean realTime() {
+                return false;
+            }
+
+            @Override
+            public Object eval(Object[] args, EvaluationContext ec) {
+                return "blah";
+            }
+        });
+
+        Scenario.init(formDef);
     }
 }

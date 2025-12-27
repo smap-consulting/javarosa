@@ -17,14 +17,15 @@
 package org.javarosa.core.model.data;
 
 
+import org.javarosa.core.model.utils.DateUtils;
+import org.javarosa.core.util.externalizable.ExtUtil;
+import org.javarosa.core.util.externalizable.PrototypeFactory;
+import org.jetbrains.annotations.NotNull;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Date;
-
-import org.javarosa.core.model.utils.DateUtils;
-import org.javarosa.core.util.externalizable.ExtUtil;
-import org.javarosa.core.util.externalizable.PrototypeFactory;
 
 public class TimeData implements IAnswerData {
     Date d;
@@ -36,7 +37,7 @@ public class TimeData implements IAnswerData {
     public TimeData() {
     }
 
-    public TimeData (Date d) {
+    public TimeData (@NotNull Date d) {
         setValue(d);
     }
 
@@ -46,7 +47,7 @@ public class TimeData implements IAnswerData {
     }
 
     @Override
-    public void setValue (Object o) {
+    public void setValue (@NotNull Object o) {
         if(o == null) {
             throw new NullPointerException("Attempt to set an IAnswerData class to null.");
         }
@@ -55,7 +56,7 @@ public class TimeData implements IAnswerData {
     }
 
     @Override
-    public Object getValue () {
+    public @NotNull Object getValue () {
         return new Date(d.getTime());
     }
 

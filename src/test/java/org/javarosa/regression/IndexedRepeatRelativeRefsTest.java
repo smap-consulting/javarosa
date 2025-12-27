@@ -18,22 +18,23 @@ package org.javarosa.regression;
 
 import static org.hamcrest.Matchers.is;
 import static org.javarosa.core.test.AnswerDataMatchers.intAnswer;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.group;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.group;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 import static org.junit.Assert.assertThat;
 
 import java.io.IOException;
 import java.util.Arrays;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -74,7 +75,7 @@ public class IndexedRepeatRelativeRefsTest {
     }
 
     @Test
-    public void indexed_repeat() throws IOException {
+    public void indexed_repeat() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Some form", html(
             head(
                 title("Some form"),
@@ -103,9 +104,9 @@ public class IndexedRepeatRelativeRefsTest {
             )
         ));
 
-        scenario.answer("/data/some-group[0]/item[0]/value", 11);
-        scenario.answer("/data/some-group[0]/item[1]/value", 22);
-        scenario.answer("/data/some-group[0]/item[2]/value", 33);
+        scenario.answer("/data/some-group[1]/item[1]/value", 11);
+        scenario.answer("/data/some-group[1]/item[2]/value", 22);
+        scenario.answer("/data/some-group[1]/item[3]/value", 33);
 
         assertThat(scenario.answerOf("/data/total-items"), is(intAnswer(3)));
         assertThat(scenario.answerOf("/data/some-group/last-value"), is(intAnswer(33)));

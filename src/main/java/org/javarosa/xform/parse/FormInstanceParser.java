@@ -1,13 +1,5 @@
 package org.javarosa.xform.parse;
 
-import static org.javarosa.xform.parse.XFormParser.buildInstanceStructure;
-import static org.javarosa.xform.parse.XFormParser.getVagueLocation;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
 import org.javarosa.core.model.Constants;
 import org.javarosa.core.model.DataBinding;
 import org.javarosa.core.model.FormDef;
@@ -19,6 +11,7 @@ import org.javarosa.core.model.QuestionDef;
 import org.javarosa.core.model.condition.Constraint;
 import org.javarosa.core.model.condition.EvaluationContext;
 import org.javarosa.core.model.instance.DataInstance;
+import org.javarosa.core.model.instance.ExternalDataInstance;
 import org.javarosa.core.model.instance.FormInstance;
 import org.javarosa.core.model.instance.InvalidReferenceException;
 import org.javarosa.core.model.instance.TreeElement;
@@ -27,6 +20,15 @@ import org.javarosa.xform.util.XFormUtils;
 import org.kxml2.kdom.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+import static org.javarosa.xform.parse.XFormParser.buildInstanceStructure;
+import static org.javarosa.xform.parse.XFormParser.getVagueLocation;
 
 class FormInstanceParser {
     private static final Logger logger = LoggerFactory.getLogger(FormInstanceParser.class);
@@ -334,23 +336,26 @@ class FormInstanceParser {
 
             //make sure the labelref is tested against the right instance
             //check if it's not the main instance
-            DataInstance fi = null;
+            DataInstance secondaryInstance;
             if (itemset.labelRef.getInstanceName() != null) {
-                fi = formDef.getNonMainInstance(itemset.labelRef.getInstanceName());
-                if (fi == null) {
+                secondaryInstance = formDef.getNonMainInstance(itemset.labelRef.getInstanceName());
+                if (secondaryInstance == null) {
                     throw new XFormParseException("Instance: " + itemset.labelRef.getInstanceName() + " Does not exists");
                 }
             } else {
-                fi = instance;
+                secondaryInstance = instance;
             }
 
-
-            if (fi.getTemplatePath(itemset.labelRef) == null) {
-                throw new XFormParseException("<label> node for itemset doesn't exist! [" + itemset.labelRef + "]");
-            }
-            //check value nodes exist
-            else if (itemset.valueRef != null && fi.getTemplatePath(itemset.valueRef) == null) {
-                throw new XFormParseException("<value> node for itemset doesn't exist! [" + itemset.valueRef + "]");
+            // Don't try to validate references if the external instance could not be resolved. We allow parsing a form
+            // with placeholder external secondary instances for cases where a ReferenceManager can't be configured.
+            if (!(secondaryInstance instanceof ExternalDataInstance) || !((ExternalDataInstance) secondaryInstance).isUsingPlaceholder()) {
+                if (secondaryInstance.getTemplatePath(itemset.labelRef) == null) {
+                    throw new XFormParseException("<label> node for itemset doesn't exist! [" + itemset.labelRef + "]");
+                }
+                //check value nodes exist
+                else if (itemset.valueRef != null && secondaryInstance.getTemplatePath(itemset.valueRef) == null) {
+                    throw new XFormParseException("<value> node for itemset doesn't exist! [" + itemset.valueRef + "]");
+                }
             }
         }
     }

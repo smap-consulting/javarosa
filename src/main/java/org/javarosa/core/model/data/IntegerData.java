@@ -16,12 +16,14 @@
 
 package org.javarosa.core.model.data;
 
+import org.javarosa.core.util.externalizable.ExtUtil;
+import org.javarosa.core.util.externalizable.PrototypeFactory;
+import org.jetbrains.annotations.NotNull;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-
-import org.javarosa.core.util.externalizable.ExtUtil;
-import org.javarosa.core.util.externalizable.PrototypeFactory;
+import java.util.Objects;
 
 
 /**
@@ -43,9 +45,6 @@ public class IntegerData implements IAnswerData {
     public IntegerData(int n) {
         this.n = n;
     }
-    public IntegerData(Integer n) {
-        setValue(n);
-    }
 
     @Override
     public IAnswerData clone () {
@@ -58,12 +57,12 @@ public class IntegerData implements IAnswerData {
     }
 
     @Override
-    public Object getValue() {
+    public @NotNull Object getValue() {
         return n;
     }
 
     @Override
-    public void setValue(Object o) {
+    public void setValue(@NotNull Object o) {
         if(o == null) {
             throw new NullPointerException("Attempt to set an IAnswerData class to null.");
         }
@@ -99,5 +98,18 @@ public class IntegerData implements IAnswerData {
         return "IntegerData{" +
             "n=" + n +
             '}';
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        IntegerData that = (IntegerData) o;
+        return n == that.n;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(n);
     }
 }

@@ -19,23 +19,27 @@ package org.javarosa.core.model;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsNull.nullValue;
-import static org.javarosa.core.util.BindBuilderXFormsElement.bind;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.BindBuilderXFormsElement.bind;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.instance;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.select1Dynamic;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 
 import java.io.IOException;
-import org.javarosa.core.test.Scenario;
+
+import org.javarosa.test.Scenario;
 import org.javarosa.core.util.externalizable.DeserializationException;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 
 public class FormDefSerializationTest {
-    @Test public void instanceName_forReferenceInMainInstance_isAlwaysNull() throws IOException, DeserializationException {
+    @Test public void instanceName_forReferenceInMainInstance_isAlwaysNull() throws IOException, DeserializationException, XFormParser.ParseException {
         Scenario scenario = getSimplestFormScenario();
 
         scenario.next();
@@ -48,7 +52,7 @@ public class FormDefSerializationTest {
     }
 
     // During form evaluation, most relative references are contextualized directly or indirectly using the FormDef evaluation context.
-    @Test public void instanceName_forFormDefEvaluationContext_isAlwaysNull() throws IOException, DeserializationException {
+    @Test public void instanceName_forFormDefEvaluationContext_isAlwaysNull() throws IOException, DeserializationException, XFormParser.ParseException {
         Scenario scenario = getSimplestFormScenario();
 
         scenario.next();
@@ -64,7 +68,7 @@ public class FormDefSerializationTest {
     // TreeReference. Then XPathPathExpr.getRefValue sees whether that reference is the same as the latest modified
     // question by using TreeRefence.equals. In the original JavaRosa implementation, the main instance name was null prior
     // to serialization and set after deserialization.
-    @Test public void instanceName_forFormDefMainInstance_isAlwaysNull() throws IOException, DeserializationException {
+    @Test public void instanceName_forFormDefMainInstance_isAlwaysNull() throws IOException, DeserializationException, XFormParser.ParseException {
         Scenario scenario = getSimplestFormScenario();
 
         scenario.next();
@@ -76,7 +80,33 @@ public class FormDefSerializationTest {
         assertThat(deserialized.getFormDef().getMainInstance().getBase().getInstanceName(), is(nullValue()));
     }
 
-    private static Scenario getSimplestFormScenario() throws IOException {
+    @Test public void serializeAndDeserializeFormWithDefaultAnswerInSelectQuestion_worksCorrectly() throws IOException, DeserializationException, XFormParser.ParseException {
+        Scenario scenario = Scenario.init("Internal choices", html(
+            head(
+                title("Internal choices"),
+                model(
+                    mainInstance(
+                        t("data id='main-instance'",
+                            t("select-from-secondary-instance", "a")
+                        )
+                    ),
+                    instance("secondary-instance",
+                        t("item",
+                            t("label", "A"),
+                            t("value", "a")
+                        )
+                    )
+                )
+            ),
+            body(
+                select1Dynamic("/data/select-from-secondary-instance", "instance('secondary-instance')/root/item")
+            ))
+        );
+
+        scenario.serializeAndDeserializeForm();
+    }
+
+    private static Scenario getSimplestFormScenario() throws IOException, XFormParser.ParseException {
         return Scenario.init("Simplest", html(
             head(
                 title("Simplest"),

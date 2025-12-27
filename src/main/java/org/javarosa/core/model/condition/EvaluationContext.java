@@ -16,10 +16,6 @@
 
 package org.javarosa.core.model.condition;
 
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
 import org.javarosa.core.model.data.IAnswerData;
 import org.javarosa.core.model.instance.AbstractTreeElement;
 import org.javarosa.core.model.instance.DataInstance;
@@ -27,12 +23,23 @@ import org.javarosa.core.model.instance.TreeElement;
 import org.javarosa.core.model.instance.TreeReference;
 import org.javarosa.xpath.IExprDataType;
 import org.javarosa.xpath.expr.XPathExpression;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static java.util.Collections.singletonList;
 
 /**
  * A collection of objects that affect the evaluation of an expression, like
  * function handlers and (not supported) variable bindings.
  */
 public class EvaluationContext {
+
     /**
      * Unambiguous anchor reference for relative paths
      */
@@ -62,6 +69,9 @@ public class EvaluationContext {
     private DataInstance instance;
     private int[] predicateEvaluationProgress;
 
+    private static final List<FilterStrategy> DEFAULT_FILTER_CHAIN = singletonList(new RawFilterStrategy());
+    private List<FilterStrategy> filterStrategyChain = DEFAULT_FILTER_CHAIN;
+
     /**
      * Copy Constructor
      **/
@@ -88,6 +98,16 @@ public class EvaluationContext {
         //and is fixed on the context. Anything that changes the context should
         //invalidate this
         currentContextPosition = base.currentContextPosition;
+
+        filterStrategyChain = base.filterStrategyChain;
+    }
+
+    public EvaluationContext(EvaluationContext base, List<FilterStrategy> beforeFilterStrategyChain) {
+        this(base);
+        this.filterStrategyChain = Stream.concat(
+            beforeFilterStrategyChain.stream(),
+            filterStrategyChain.stream()
+        ).collect(Collectors.toList());
     }
 
     public EvaluationContext(EvaluationContext base, TreeReference context) {
@@ -313,27 +333,27 @@ public class EvaluationContext {
         }
 
         if (predicates != null) {
-            boolean firstTime = true;
-            List<TreeReference> passed = new ArrayList<TreeReference>(treeReferences.size());
-            for (XPathExpression xpe : predicates) {
-                for (int i = 0; i < treeReferences.size(); ++i) {
-                    //if there are predicates then we need to see if e.nextElement meets the standard of the predicate
-                    TreeReference treeRef = treeReferences.get(i);
+            TreeReference nodeSetRef = workingRef.clone();
+            nodeSetRef.add(name, -1);
 
-                    //test the predicate on the treeElement
-                    EvaluationContext evalContext = rescope(treeRef, (firstTime ? treeRef.getMultLast() : i));
-                    Object o = xpe.eval(sourceInstance, evalContext);
-                    if (o instanceof Boolean) {
-                        boolean testOutcome = (Boolean) o;
-                        if (testOutcome) {
-                            passed.add(treeRef);
-                        }
-                    }
+            for (int i = 0; i < predicates.size(); i++) {
+                List<FilterStrategy> filterChain;
+                if (i == 0 && hasNoPredicates(nodeSetRef)) {
+                    filterChain = filterStrategyChain;
+                } else {
+                    filterChain = DEFAULT_FILTER_CHAIN;
                 }
-                firstTime = false;
+
+                List<TreeReference> passed = filterWithPredicate(
+                    sourceInstance,
+                    nodeSetRef,
+                    predicates.get(i),
+                    treeReferences,
+                    filterChain
+                );
+
                 treeReferences.clear();
                 treeReferences.addAll(passed);
-                passed.clear();
 
                 if (predicateEvaluationProgress != null) {
                     predicateEvaluationProgress[0]++;
@@ -346,7 +366,29 @@ public class EvaluationContext {
         }
     }
 
-    private EvaluationContext rescope(TreeReference treeRef, int currentContextPosition) {
+    private static boolean hasNoPredicates(TreeReference nodeSet) {
+        for (int i = 1; i < nodeSet.size(); i++) {
+            if (nodeSet.getMultiplicity(i) > -1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    @NotNull
+    private List<TreeReference> filterWithPredicate(DataInstance sourceInstance, TreeReference treeReference, XPathExpression predicate, List<TreeReference> children, List<FilterStrategy> filterChain) {
+        return filterWithPredicate(sourceInstance, treeReference, predicate, children, 0, filterChain);
+    }
+
+    @NotNull
+    private List<TreeReference> filterWithPredicate(DataInstance sourceInstance, TreeReference treeReference, XPathExpression predicate, List<TreeReference> children, int i, List<FilterStrategy> filterChain) {
+        return filterChain.get(i).filter(sourceInstance, treeReference, predicate, children, this, () -> {
+            return filterWithPredicate(sourceInstance, treeReference, predicate, children, i + 1, filterChain);
+        });
+    }
+
+    public EvaluationContext rescope(TreeReference treeRef, int currentContextPosition) {
         EvaluationContext ec = new EvaluationContext(this, treeRef);
         // broken:
         ec.currentContextPosition = currentContextPosition;

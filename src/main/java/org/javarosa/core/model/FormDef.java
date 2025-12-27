@@ -16,26 +16,13 @@
 
 package org.javarosa.core.model;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Date;
-import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.Set;
-import org.javarosa.core.log.WrappedException;
 import org.javarosa.core.model.TriggerableDag.EventNotifierAccessor;
 import org.javarosa.core.model.actions.ActionController;
 import org.javarosa.core.model.actions.Actions;
+import org.javarosa.core.model.condition.ChoiceNameFunctionHandler;
 import org.javarosa.core.model.condition.Constraint;
 import org.javarosa.core.model.condition.EvaluationContext;
+import org.javarosa.core.model.condition.FilterStrategy;
 import org.javarosa.core.model.condition.IConditionExpr;
 import org.javarosa.core.model.condition.IFunctionHandler;
 import org.javarosa.core.model.condition.Triggerable;
@@ -46,7 +33,7 @@ import org.javarosa.core.model.data.IAnswerData;
 import org.javarosa.core.model.data.IntegerData;
 import org.javarosa.core.model.data.MultipleItemsData;
 import org.javarosa.core.model.data.SelectOneData;
-import org.javarosa.core.model.data.StringData;
+import org.javarosa.core.model.data.helper.AnswerDataUtil;
 import org.javarosa.core.model.data.helper.Selection;
 import org.javarosa.core.model.instance.DataInstance;
 import org.javarosa.core.model.instance.ExternalDataInstance;
@@ -55,19 +42,21 @@ import org.javarosa.core.model.instance.InstanceInitializationFactory;
 import org.javarosa.core.model.instance.InvalidReferenceException;
 import org.javarosa.core.model.instance.TreeElement;
 import org.javarosa.core.model.instance.TreeReference;
-import org.javarosa.core.model.util.restorable.RestoreUtils;
-import org.javarosa.core.model.utils.DateUtils;
+import org.javarosa.core.model.utils.DateUtils; // smap - used in populateLaunchModel()
 import org.javarosa.core.model.utils.QuestionPreloader;
 import org.javarosa.core.services.locale.Localizable;
 import org.javarosa.core.services.locale.Localizer;
 import org.javarosa.core.services.storage.IMetaData;
 import org.javarosa.core.services.storage.Persistable;
+import org.javarosa.core.util.Extras;
 import org.javarosa.core.util.externalizable.DeserializationException;
 import org.javarosa.core.util.externalizable.ExtUtil;
 import org.javarosa.core.util.externalizable.ExtWrapListPoly;
 import org.javarosa.core.util.externalizable.ExtWrapMap;
 import org.javarosa.core.util.externalizable.ExtWrapNullable;
 import org.javarosa.core.util.externalizable.ExtWrapTagged;
+import org.javarosa.core.util.externalizable.Externalizable;
+import org.javarosa.core.util.externalizable.ExternalizableExtras;
 import org.javarosa.core.util.externalizable.PrototypeFactory;
 import org.javarosa.debug.EvaluationResult;
 import org.javarosa.debug.Event;
@@ -79,9 +68,28 @@ import org.javarosa.model.xform.XPathReference;
 import org.javarosa.xform.parse.XFormParseException;
 import org.javarosa.xform.util.XFormAnswerDataSerializer;
 import org.javarosa.xml.InternalDataInstanceParser;
-import org.javarosa.xpath.XPathException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Queue;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static java.util.Collections.emptyList;
 
 /**
  * Definition of a form. This has some meta data about the form definition and a
@@ -97,6 +105,9 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
     public static final int TEMPLATING_RECURSION_LIMIT = 10;
 
     private static EventNotifier defaultEventNotifier = new EventNotifierSilent();
+    private ExternalizableExtras extras = new ExternalizableExtras();
+
+    private EvaluationContext evaluationContext;
 
     /**
      * Takes a (possibly relative) reference, and makes it absolute based on its parent.
@@ -157,7 +168,10 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
 
     private TriggerableDag dagImpl;
 
-    private EvaluationContext exprEvalContext;
+    private final FilterStrategy comparisonExpressionCacheFilterStrategy = new ComparisonExpressionCacheFilterStrategy();
+    private final FilterStrategy equalityExpressionIndexFilterStrategy = new EqualityExpressionIndexFilterStrategy();
+    private final Queue<FilterStrategy> customFilterStrategies = new LinkedList<>();
+    private final List<IFunctionHandler> customFunctionHandlers = new ArrayList<>();
 
     private QuestionPreloader preloader = new QuestionPreloader();
 
@@ -204,8 +218,6 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
 
         dagImpl = new TriggerableDag(ia);
 
-        // This is kind of a wreck...
-        resetEvaluationContext();
         outputFragments = new ArrayList<>();
         submissionProfiles = new HashMap<>();
         formInstances = new HashMap<>();
@@ -230,8 +242,8 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
      * Getters and setters for the lists
      */
     public void addNonMainInstance(DataInstance instance) {
-        formInstances.put(instance.getName(), instance);
         resetEvaluationContext();
+        formInstances.put(instance.getName(), instance);
     }
 
     public void setFormXmlPath(String formXmlPath) {
@@ -258,9 +270,10 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
     }
 
     public void setInstance(FormInstance fi) {
+        resetEvaluationContext();
+
         mainInstance = fi;
         fi.setFormId(getID());
-        resetEvaluationContext();
 
         // construct the references in all the question itemsets
         // now so that the entire main instance is available
@@ -402,12 +415,13 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         setAnswer(data, node);
 
         QuestionDef currentQuestion = findQuestionByRef(ref, this);
+
+        Collection<QuickTriggerable> qts = triggerTriggerables(ref);
+
         if (valueChanged && currentQuestion != null) {
             currentQuestion.getActionController().triggerActionsFromEvent(Actions.EVENT_QUESTION_VALUE_CHANGED, this,
                 ref.getParentRef(), null);
         }
-
-        Collection<QuickTriggerable> qts = triggerTriggerables(ref);
         dagImpl.publishSummary("New value", ref, qts);
         // TODO: pre-populate fix-count repeats here?
     }
@@ -553,7 +567,7 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
 
         QuickTriggerable qc = dagImpl.getRelevanceForRepeat(repeatRef.genericize());
         if (qc != null) {
-            relev = (boolean) qc.eval(mainInstance, new EvaluationContext(exprEvalContext, repeatRef));
+            relev = (boolean) qc.eval(mainInstance, new EvaluationContext(getEvaluationContext(), repeatRef));
         }
 
         if (relev) {
@@ -564,7 +578,7 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
             TreeReference parentPath = templNode.getParent().getRef().genericize();
             TreeElement parentNode = mainInstance
                 .resolveReference(parentPath.contextualize(repeatRef));
-            relev = parentNode.isRelevant() && templNode.isRelevant();
+            relev = parentNode != null && parentNode.isRelevant() && templNode.isRelevant();
         }
 
         return relev;
@@ -587,13 +601,10 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
                 TreeElement countNode = this.getMainInstance().resolveReference(
                     countRef.contextualize(repeatRef));
                 if (countNode == null) {
-                    throw new RuntimeException("Could not locate the repeat count value expected at "
-                        + repeat.getCountReference().getReference().toString());
+                    return false;
                 }
                 // get the total multiplicity possible
-                IAnswerData count = countNode.getValue();
-                long fullcount = count == null ? 0 : (Integer) count.getValue();
-
+                long fullcount = AnswerDataUtil.answerDataToInt(countNode.getValue());
                 if (fullcount <= currentMultiplicity) {
                     return false;
                 }
@@ -634,13 +645,13 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
 
         // delete existing dest nodes that are not in the answer selection
         HashMap<String, TreeElement> existingValues = new HashMap<>();
-        List<TreeReference> existingNodes = exprEvalContext.expandReference(destRef);
+        List<TreeReference> existingNodes = getEvaluationContext().expandReference(destRef);
         for (TreeReference existingNode : existingNodes) {
             TreeElement node = getMainInstance().resolveReference(existingNode);
 
             if (itemset.valueRef != null) {
                 String value = itemset.getRelativeValue().evalReadable(this.getMainInstance(),
-                    new EvaluationContext(exprEvalContext, node.getRef()));
+                    new EvaluationContext(getEvaluationContext(), node.getRef()));
                 if (selectedValues.contains(value)) {
                     existingValues.put(value, node); // cache node if in selection
                     // and already exists
@@ -726,6 +737,14 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         return dagImpl.triggerTriggerables(getMainInstance(), getEvaluationContext(), ref);
     }
 
+    public ValidateOutcome validate() {
+        return validate(true);
+    }
+
+    /**
+     * @deprecated Use 'validate' without the 'markCompleted' parameter, as the 'true' value has been the only one used.
+     */
+    @Deprecated
     public ValidateOutcome validate(boolean markCompleted) {
 
         FormEntryModel formEntryModelToBeValidated = new FormEntryModel(this);
@@ -749,7 +768,7 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         if (c == null) {
             return true;
         }
-        EvaluationContext ec = new EvaluationContext(exprEvalContext, ref);
+        EvaluationContext ec = new EvaluationContext(getEvaluationContext(), ref);
         ec.isConstraint = true;
         ec.candidateValue = data;
 
@@ -760,187 +779,91 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         return result;
     }
 
-    private void resetEvaluationContext() {
-        EvaluationContext ec = new EvaluationContext(null);
-        ec = new EvaluationContext(mainInstance, getFormInstances(), ec);
-        initEvalContext(ec);
-        this.exprEvalContext = ec;
-    }
-
     public EvaluationContext getEvaluationContext() {
-        return this.exprEvalContext;
-    }
+        if (evaluationContext == null) {
+            evaluationContext = new EvaluationContext(mainInstance, getFormInstances(), new EvaluationContext(null));
 
-    /**
-     * @param ec The new Evaluation Context
-     */
-    private void initEvalContext(EvaluationContext ec) {
-        if (!ec.getFunctionHandlers().containsKey("jr:itext")) {
-            final FormDef f = this;
-            ec.addFunctionHandler(new IFunctionHandler() {
-                @Override
-                public String getName() {
-                    return "jr:itext";
-                }
-
-                @Override
-                public Object eval(Object[] args, EvaluationContext ec) {
-                    String textID = (String) args[0];
-                    try {
-                        // SUUUUPER HACKY
-                        String form = ec.getOutputTextForm();
-                        if (form != null) {
-                            textID = textID + ";" + form;
-                            String result = f.getLocalizer().getRawText(f.getLocalizer().getLocale(),
-                                textID);
-                            return result == null ? "" : result;
-                        } else {
-                            String text = f.getLocalizer().getText(textID);
-                            return text == null ? "[itext:" + textID + "]" : text;
-                        }
-                    } catch (NoSuchElementException nsee) {
-                        return "[nolocale]";
+            if (!evaluationContext.getFunctionHandlers().containsKey("jr:itext")) {
+                final FormDef f = this;
+                evaluationContext.addFunctionHandler(new IFunctionHandler() {
+                    @Override
+                    public String getName() {
+                        return "jr:itext";
                     }
-                }
 
-                @Override
-                public List<Class[]> getPrototypes() {
-                    Class[] proto = {String.class};
-                    List<Class[]> v = new ArrayList<>(1);
-                    v.add(proto);
-                    return v;
-                }
+                    @Override
+                    public Object eval(Object[] args, EvaluationContext ec) {
+                        String textID = (String) args[0];
+                        try {
+                            // SUUUUPER HACKY
+                            String form = ec.getOutputTextForm();
+                            if (form != null) {
+                                textID = textID + ";" + form;
+                                String result = f.getLocalizer().getRawText(f.getLocalizer().getLocale(),
+                                    textID);
+                                return result == null ? "" : result;
+                            } else {
+                                String text = f.getLocalizer().getText(textID);
+                                return text == null ? "[itext:" + textID + "]" : text;
+                            }
+                        } catch (NoSuchElementException nsee) {
+                            return "[nolocale]";
+                        }
+                    }
 
-                @Override
-                public boolean rawArgs() {
-                    return false;
-                }
+                    @Override
+                    public List<Class[]> getPrototypes() {
+                        Class[] proto = {String.class};
+                        List<Class[]> v = new ArrayList<>(1);
+                        v.add(proto);
+                        return v;
+                    }
 
-                @Override
-                public boolean realTime() {
-                    return false;
-                }
-            });
+                    @Override
+                    public boolean rawArgs() {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean realTime() {
+                        return false;
+                    }
+                });
+            }
+
+            /*
+             * Given a select value, looks the label up in the choice list defined by the given question and returns it in
+             * the currently-set language.
+             *
+             * arg 1: select value
+             * arg 2: string xpath referring to question that defines the select
+             *
+             * this won't work at all if the original label needed to be
+             * processed/calculated in some way (<output>s, etc.) (is this even
+             * allowed?) likely won't work with multi-media labels _might_ work for
+             * itemsets, but probably not very well or at all; could potentially work
+             * better if we had some context info
+             *
+             * it's mainly intended for the simple case of reversing a question with
+             * compile-time-static fields, for use inside an <output>
+             */
+            if (!evaluationContext.getFunctionHandlers().containsKey("jr:choice-name")) {
+                evaluationContext.addFunctionHandler(new ChoiceNameFunctionHandler(this) );
+            }
+
+            List<FilterStrategy> filters = Stream.concat(
+                customFilterStrategies.stream(),
+                Stream.of(equalityExpressionIndexFilterStrategy, comparisonExpressionCacheFilterStrategy)
+            ).collect(Collectors.toList());
+
+            evaluationContext = new EvaluationContext(evaluationContext, filters);
+
+            for (IFunctionHandler functionHandler : customFunctionHandlers) {
+                evaluationContext.addFunctionHandler(functionHandler);
+            }
         }
 
-        /*
-         * Given a select value, looks the label up in the choice list defined by the given question and returns it in
-         * the currently-set language.
-         *
-         * arg 1: select value
-         * arg 2: string xpath referring to question that defines the select
-         *
-         * this won't work at all if the original label needed to be
-         * processed/calculated in some way (<output>s, etc.) (is this even
-         * allowed?) likely won't work with multi-media labels _might_ work for
-         * itemsets, but probably not very well or at all; could potentially work
-         * better if we had some context info
-         *
-         * it's mainly intended for the simple case of reversing a question with
-         * compile-time-static fields, for use inside an <output>
-         */
-        if (!ec.getFunctionHandlers().containsKey("jr:choice-name")) {
-            final FormDef f = this;
-            ec.addFunctionHandler(new IFunctionHandler() {
-                @Override
-                public String getName() {
-                    return "jr:choice-name";
-                }
-
-                @Override
-                public Object eval(Object[] args, EvaluationContext ec) {
-                    try {
-                        String value = (String) args[0];
-                        String questionXpath = (String) args[1];
-                        TreeReference ref = RestoreUtils.xfFact.ref(questionXpath);
-                        ref = ref.anchor(ec.getContextRef());
-
-                        QuestionDef q = findQuestionByRef(ref, f);
-                        if (q == null
-                            || (q.getControlType() != Constants.CONTROL_SELECT_ONE
-                            && q.getControlType() != Constants.CONTROL_SELECT_MULTI
-                            && q.getControlType() != Constants.CONTROL_RANK)) {
-                            return "";
-                        }
-
-                        List<SelectChoice> choices;
-
-                        ItemsetBinding itemset = q.getDynamicChoices();
-                        if (itemset != null) {
-                            // 2019-HM: See ChoiceNameTest for test and more explanation
-
-                            // NOTE: We have no context against which to evaluate a dynamic selection list. This will
-                            // generally cause that evaluation to break if any filtering is done, or, worst case, give
-                            // unexpected results.
-                            //
-                            // We should hook into the existing code (FormEntryPrompt) for pulling display text for select
-                            // choices. however, it's hard, because we don't really have any context to work with, and all
-                            // the situations where that context would be used don't make sense for trying to reverse a
-                            // select value back to a label in an unrelated expression
-                            if (itemset.getChoices() == null) {
-                                // NOTE: this will return incorrect results if the list is filtered. fortunately, they
-                                // are ignored by FormEntryPrompt.
-                                // 2019-HM: can't reproduce a case where filtered list would be anything other than empty
-
-                                if (ref.isAmbiguous()) {
-                                    // SurveyCTO: We need a absolute "ref" to populate the dynamic choices,
-                                    // like we do when we populate those at FormEntryPrompt (line 251).
-                                    // The "ref" here is ambiguous, so we need to make it concrete first.
-                                    ref = ref.contextualize(ec.getContextRef());
-                                }
-
-                                f.populateDynamicChoices(itemset, ref);
-                            }
-                            choices = itemset.getChoices();
-                        } else { // static choices
-                            choices = q.getChoices();
-                        }
-                        if (choices != null) {
-                            for (SelectChoice ch : choices) {
-                                if (ch.getValue().equals(value)) {
-                                    // this is really not ideal. we should hook into the existing code (FormEntryPrompt)
-                                    // for pulling display text for select choices. however, it's hard, because we don't
-                                    // really have any context to work with, and all the situations where that context
-                                    // would be used don't make sense for trying to reverse a select value back to a
-                                    // label in an unrelated expression
-
-                                    String textID = ch.getTextID();
-                                    String templateStr;
-                                    if (textID != null) {
-                                        templateStr = f.getLocalizer().getText(textID);
-                                    } else {
-                                        templateStr = ch.getLabelInnerText();
-                                    }
-                                    return fillTemplateString(templateStr, ref);
-                                }
-                            }
-                        }
-                        return "";
-                    } catch (Exception e) {
-                        throw new WrappedException("error in evaluation of xpath function [choice-name]",
-                            e);
-                    }
-                }
-
-                @Override
-                public List<Class[]> getPrototypes() {
-                    Class[] proto = {String.class, String.class};
-                    List<Class[]> v = new ArrayList<>(1);
-                    v.add(proto);
-                    return v;
-                }
-
-                @Override
-                public boolean rawArgs() {
-                    return false;
-                }
-
-                @Override
-                public boolean realTime() {
-                    return false;
-                }
-            });
-        }
+        return evaluationContext;
     }
 
     public String fillTemplateString(String template, TreeReference contextRef) {
@@ -967,7 +890,7 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
                         continue;
 
                     IConditionExpr expr = outputFragments.get(ix);
-                    EvaluationContext ec = new EvaluationContext(exprEvalContext, contextRef);
+                    EvaluationContext ec = new EvaluationContext(getEvaluationContext(), contextRef);
                     ec.setOriginalContext(contextRef);
                     ec.setVariables(variables);
                     String value = expr.evalReadable(this.getMainInstance(), ec);
@@ -985,127 +908,6 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         }
 
         return template;
-    }
-
-    /**
-     * Identifies the <code>itemset</code> in the backend model, and creates a set of
-     * <code>SelectChoice</code> objects at the current question reference based on the data
-     * in the model.
-     * <p/>
-     * Modifies the <code>itemset</code> object passed by clearing any choices currently on it, and populating with
-     * choices based on the question reference <code>curQRef</code> that was passed.
-     *
-     * @param itemset the binding for an itemset, where the choices will be populated
-     * @param curQRef a reference to the current question's element, which will be
-     *                used to determine the values to be chosen from
-     */
-    public void populateDynamicChoices(ItemsetBinding itemset, TreeReference curQRef) {
-        getEventNotifier().publishEvent(new Event("Dynamic choices", new EvaluationResult(curQRef, null)));
-
-        List<SelectChoice> choices = new ArrayList<>();
-
-        List<TreeReference> matches = itemset.nodesetExpr.evalNodeset(this.getMainInstance(),
-            new EvaluationContext(exprEvalContext, itemset.contextRef.contextualize(curQRef)));
-
-        DataInstance formInstance;
-        if (itemset.nodesetRef.getInstanceName() != null) { // a secondary instance is specified
-            formInstance = getNonMainInstance(itemset.nodesetRef.getInstanceName());
-            if (formInstance == null) {
-                throw new XPathException("Instance " + itemset.nodesetRef.getInstanceName() + " not found");
-            }
-        } else {
-            formInstance = getMainInstance();
-        }
-
-        if (matches == null) {
-            throw new XPathException("Could not find references depended on by" + itemset.nodesetRef.getInstanceName());
-        }
-
-        // Get the answer to the current question to remove selection(s) that are no longer in the choice list.
-        Map<String, Boolean> currentAnswersInNewChoices = null;
-        IAnswerData rawValue = getMainInstance().resolveReference(curQRef).getValue();
-        if (rawValue != null) {
-            currentAnswersInNewChoices = new HashMap<>();
-
-            if (rawValue instanceof MultipleItemsData) {
-                for (Selection selection : (List<Selection>) rawValue.getValue()) {
-                    currentAnswersInNewChoices.put(selection.choice != null ? selection.choice.getValue() : selection.xmlValue, false);
-                }
-            } else {
-                currentAnswersInNewChoices.put(rawValue.getDisplayText(), false);
-            }
-        }
-
-        for (int i = 0; i < matches.size(); i++) {
-            TreeReference item = matches.get(i);
-
-            String label = itemset.labelExpr.evalReadable(formInstance, new EvaluationContext(exprEvalContext,
-                item));
-            String value = null;
-            TreeElement copyNode = null;
-            if (itemset.copyMode) {
-                copyNode = this.getMainInstance().resolveReference(itemset.copyRef.contextualize(item));
-            }
-            if (itemset.valueRef != null) {
-                value = itemset.valueExpr
-                    .evalReadable(formInstance, new EvaluationContext(exprEvalContext, item));
-            }
-
-            // Provide a default value if none is specified
-            value = value != null ? value : "dynamic:" + i;
-
-            if (currentAnswersInNewChoices != null && currentAnswersInNewChoices.keySet().contains(value)) {
-                currentAnswersInNewChoices.put(value, true);
-            }
-
-            SelectChoice choice = new SelectChoice(label, value, itemset.labelIsItext);
-            choice.setIndex(i);
-            if (itemset.copyMode)
-                choice.copyNode = copyNode;
-
-            choices.add(choice);
-        }
-
-        if (choices.size() == 0) {
-            logger.info("Dynamic select question has no choices! [{}]. If this occurs while " +
-                    "filling out a form (and not while saving an incomplete form), the filter " +
-                    "condition may have eliminated all the choices. Is that what you intended?"
-                , itemset.nodesetRef);
-
-        }
-
-        // Remove values that are no longer in choices.
-        if (currentAnswersInNewChoices != null && currentAnswersInNewChoices.containsValue(false)) {
-            IAnswerData filteredAnswer;
-            if (rawValue instanceof MultipleItemsData) {
-                filteredAnswer = getFilteredSelections((MultipleItemsData) rawValue, currentAnswersInNewChoices);
-            } else {
-                filteredAnswer = new StringData("");
-            }
-
-            getMainInstance().resolveReference(curQRef).setAnswer(filteredAnswer);
-        }
-
-        itemset.clearChoices();
-        itemset.setChoices(choices, getMainInstance(), exprEvalContext, this.getLocalizer());
-    }
-
-    /**
-     * @param selections          an answer to a multiple selection question
-     * @param shouldKeepSelection maps each value that could be in @{code selections} to a boolean representing whether
-     *                            or not it should be kept
-     * @return a copy of {@code selections} without the values that were mapped to false in {@code shouldKeepSelection}
-     */
-    private static MultipleItemsData getFilteredSelections(MultipleItemsData selections, Map<String, Boolean> shouldKeepSelection) {
-        List<Selection> newSelections = new ArrayList<>();
-        for (Selection oldSelection : (List<Selection>) selections.getValue()) {
-            String key = oldSelection.choice != null ? oldSelection.choice.getValue() : oldSelection.xmlValue;
-            if (shouldKeepSelection.get(key)) {
-                newSelections.add(oldSelection);
-            }
-        }
-
-        return new MultipleItemsData(newSelections);
     }
 
     public QuestionPreloader getPreloader() {
@@ -1154,9 +956,9 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         // }
     }
 
-    public boolean postProcessInstance() {
+    public void postProcessInstance() {
         actionController.triggerActionsFromEvent(Actions.EVENT_XFORMS_REVALIDATE, elementsWithActionTriggeredByToplevelEvent, this);
-        return postProcessInstance(mainInstance.getRoot());
+        postProcessInstance(mainInstance.getRoot());
     }
 
     /**
@@ -1258,12 +1060,13 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
 
         extensions = (List<XFormExtension>) ExtUtil.read(dis, new ExtWrapListPoly(), pf);
 
-        resetEvaluationContext();
         actionController = (ActionController) ExtUtil.read(dis, new ExtWrapNullable(ActionController.class), pf);
         actions = new HashSet<>((List<String>) ExtUtil.read(dis, new ExtWrapListPoly(), pf));
 
         List<TreeReference> treeReferencesWithActions = (List<TreeReference>) ExtUtil.read(dis, new ExtWrapListPoly(), pf);
         elementsWithActionTriggeredByToplevelEvent = getElementsFromReferences(treeReferencesWithActions);
+
+        extras = (ExternalizableExtras) ExtUtil.read(dis, ExternalizableExtras.class);
     }
 
     /**
@@ -1373,6 +1176,8 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
         ExtUtil.write(dos, new ExtWrapNullable(actionController));
         ExtUtil.write(dos, new ExtWrapListPoly(new ArrayList<>(actions)));
         ExtUtil.write(dos, new ExtWrapListPoly(getReferencesFromElements(elementsWithActionTriggeredByToplevelEvent)));
+
+        ExtUtil.write(dos, extras);
     }
 
     /**
@@ -1758,7 +1563,7 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
     @Override
     public List<TreeElement> getAdditionalAttributes() {
         // Not supported.
-        return Collections.emptyList();
+        return emptyList();
     }
 
     public <X extends XFormExtension> X getExtension(Class<X> extension) {
@@ -1788,8 +1593,6 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
      */
     public void seal() {
         dagImpl = null;
-        // We may need ths one, actually
-        exprEvalContext = null;
     }
 
     /**
@@ -1850,7 +1653,7 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
     }
 
     /*
-     * Smap functions
+     * Smap functions - support for form launch parameters
      */
     public void populateLaunchModel(HashMap<String, String> model) {
 
@@ -1909,12 +1712,36 @@ public class FormDef implements IFormElement, Localizable, Persistable, IMetaDat
 
         } else {
             for(int i = 0; i < node.getNumChildren(); ++i) {
-                TreeElement child = node.getChildAt(i);
-                if (child.getMult() != -2 && !child.isRepeatable()) {
-                    populateLaunchModel(child, model);
-                }
+                populateLaunchModel(node.getChildAt(i), model);
             }
         }
     }
     // End smap functions
+
+    public Extras<Externalizable> getExtras() {
+        return extras;
+    }
+
+    /**
+     * @deprecated use {@link FormEntryController#addFilterStrategy(FilterStrategy)} instead
+     */
+    @Deprecated
+    public void addFilterStrategy(FilterStrategy filterStrategy) {
+        customFilterStrategies.add(filterStrategy);
+        resetEvaluationContext();
+    }
+
+
+    /**
+     * @deprecated use {@link FormEntryController#addFunctionHandler(IFunctionHandler)} instead
+     */
+    @Deprecated
+    public void addFunctionHandler(IFunctionHandler functionHandler) {
+        customFunctionHandlers.add(functionHandler);
+        resetEvaluationContext();
+    }
+
+    private void resetEvaluationContext() {
+        evaluationContext = null;
+    }
 }

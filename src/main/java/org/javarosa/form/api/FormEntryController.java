@@ -21,11 +21,16 @@ import org.javarosa.core.model.FormIndex;
 import org.javarosa.core.model.GroupDef;
 import org.javarosa.core.model.IFormElement;
 import org.javarosa.core.model.QuestionDef;
+import org.javarosa.core.model.condition.FilterStrategy;
+import org.javarosa.core.model.condition.IFunctionHandler;
 import org.javarosa.core.model.data.IAnswerData;
 import org.javarosa.core.model.instance.InvalidReferenceException;
 import org.javarosa.core.model.instance.TreeElement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * This class is used to navigate through an xform and appropriately manipulate
@@ -48,6 +53,8 @@ public class FormEntryController {
 
     FormEntryModel model;
 
+    private final List<FormEntryFinalizationProcessor> formEntryFinalizationProcessors = new ArrayList<>();
+
     /**
      * Creates a new form entry controller for the model provided
      *
@@ -56,7 +63,6 @@ public class FormEntryController {
     public FormEntryController(FormEntryModel model) {
         this.model = model;
     }
-
 
     public FormEntryModel getModel() {
         return model;
@@ -198,6 +204,16 @@ public class FormEntryController {
         return stepEvent(false);
     }
 
+    public void finalizeFormEntry() {
+        model.getForm().postProcessInstance();
+        formEntryFinalizationProcessors.stream().forEach(formEntryFinalizationProcessor -> {
+            formEntryFinalizationProcessor.processForm(model);
+        });
+    }
+
+    public void addPostProcessor(FormEntryFinalizationProcessor formEntryFinalizationProcessor) {
+        formEntryFinalizationProcessors.add(formEntryFinalizationProcessor);
+    }
 
     /**
      * Moves the current FormIndex to the next/previous relevant position.
@@ -330,5 +346,13 @@ public class FormEntryController {
                 return null;
             }
         }
+    }
+
+    public void addFilterStrategy(FilterStrategy filterStrategy) {
+        model.getForm().addFilterStrategy(filterStrategy);
+    }
+
+    public void addFunctionHandler(IFunctionHandler functionHandler) {
+        model.getForm().addFunctionHandler(functionHandler);
     }
 }

@@ -1,10 +1,11 @@
 # java
 *.class
+.java-version
 
 # gradle
 .gradle
 build
-gradle.properties
+local.properties
 
 # eclipse (added to eclipse for debugging)
 .classpath
@@ -27,5 +28,11 @@ logback-test.xml
 # macOS
 .DS_Store
 
-local.properties
+# smap deployment script
 deploy.sh
+
+# Android api level checker
+android-api-level-checker/app/src/main/java/*
+
+# flatten-maven-plugin
+.flattened-pom.xml

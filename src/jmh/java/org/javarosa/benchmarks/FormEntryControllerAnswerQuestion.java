@@ -16,6 +16,7 @@ import org.javarosa.form.api.FormEntryController;
 import org.javarosa.form.api.FormEntryModel;
 import org.javarosa.form.api.FormEntryPrompt;
 import org.javarosa.xform.parse.FormParserHelper;
+import org.javarosa.xform.parse.XFormParser;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Scope;
@@ -33,9 +34,9 @@ public class FormEntryControllerAnswerQuestion {
         FormEntryModel formEntryModel;
 
         @Setup(Level.Trial)
-        public void initialize() throws IOException {
+        public void initialize() throws IOException, XFormParser.ParseException {
             Path formFile = BenchmarkUtils.getNigeriaWardsXMLWithExternal2ndryInstance();
-            FormDef formDef = FormParserHelper.parse(formFile);
+            FormDef formDef = FormParserHelper.parse(formFile.toFile());
             formEntryModel = new FormEntryModel(formDef);
             formEntryController = new FormEntryController(formEntryModel);
 
@@ -46,7 +47,7 @@ public class FormEntryControllerAnswerQuestion {
                 //Resolve DynamicChoices
                 ItemsetBinding itemsetBinding = question.getDynamicChoices();
                 if (itemsetBinding != null) {
-                    formDef.populateDynamicChoices(itemsetBinding, (TreeReference) question.getBind().getReference());
+                    itemsetBinding.getChoices(formDef, (TreeReference) question.getBind().getReference());
                 }
                 formEntryController.stepToNextEvent();
             }
@@ -87,8 +88,7 @@ public class FormEntryControllerAnswerQuestion {
             QuestionDef question = formEntryPrompt.getQuestion();
             ItemsetBinding itemsetBinding = question.getDynamicChoices();
             if (itemsetBinding != null) {
-                state.formEntryController.getModel().getForm()
-                    .populateDynamicChoices(itemsetBinding, (TreeReference) question.getBind().getReference());
+                itemsetBinding.getChoices (state.formEntryController.getModel().getForm(), (TreeReference) question.getBind().getReference());
             }
             IAnswerData answer = getStubAnswer(formEntryPrompt.getQuestion());
             int saveStatus = state.formEntryController.answerQuestion(questionIndex, answer, true);
@@ -138,11 +138,9 @@ public class FormEntryControllerAnswerQuestion {
             FormEntryPrompt formEntryPrompt = state.formEntryModel.getQuestionPrompt(questionIndex);
             QuestionDef question = formEntryPrompt.getQuestion();
             ItemsetBinding itemsetBinding = question.getDynamicChoices();
-            if (itemsetBinding != null)
-                state.formEntryController.getModel().getForm().populateDynamicChoices(
-                    itemsetBinding,
-                    (TreeReference) question.getBind().getReference()
-                );
+            if (itemsetBinding != null) {
+                itemsetBinding.getChoices(state.formEntryController.getModel().getForm(), (TreeReference) question.getBind().getReference());
+            }
             answer = getStubAnswer(formEntryPrompt.getQuestion());
             state.formEntryController.answerQuestion(questionIndex, answer, true);
             return this;

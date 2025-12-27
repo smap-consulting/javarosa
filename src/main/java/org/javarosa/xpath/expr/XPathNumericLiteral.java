@@ -25,6 +25,7 @@ import org.javarosa.core.model.instance.DataInstance;
 import org.javarosa.core.util.externalizable.DeserializationException;
 import org.javarosa.core.util.externalizable.ExtUtil;
 import org.javarosa.core.util.externalizable.PrototypeFactory;
+import org.jetbrains.annotations.NotNull;
 
 public class XPathNumericLiteral extends XPathExpression {
     public double d;
@@ -37,6 +38,16 @@ public class XPathNumericLiteral extends XPathExpression {
 
     public Object eval (DataInstance model, EvaluationContext evalContext) {
         return new Double(d);
+    }
+
+    @Override
+    public boolean isIdempotent() {
+        return true;
+    }
+
+    @Override
+    public boolean containsFunc(@NotNull String name) {
+        return false;
     }
 
     public String toString () {

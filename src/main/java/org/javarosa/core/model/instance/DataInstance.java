@@ -1,17 +1,17 @@
 package org.javarosa.core.model.instance;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-
 import org.javarosa.core.model.IDataReference;
 import org.javarosa.core.services.storage.Persistable;
 import org.javarosa.core.util.externalizable.DeserializationException;
 import org.javarosa.core.util.externalizable.ExtUtil;
 import org.javarosa.core.util.externalizable.ExtWrapNullable;
 import org.javarosa.core.util.externalizable.PrototypeFactory;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A data instance represents a tree structure of abstract tree
@@ -106,7 +106,13 @@ public abstract class DataInstance<T extends AbstractTreeElement<T>> implements 
             }
         }
 
-        return (node == getBase() ? null : result); // never return a reference to '/'
+        if (node == getBase() || result == null) {
+            return null; // never return a reference to '/'
+        } else if (((TreeElement) result).isPartial()) {
+            throw new PartialElementEncounteredException();
+        } else {
+            return result;
+        }
     }
 
     public List<AbstractTreeElement<T>> explodeReference(TreeReference ref) {
@@ -299,4 +305,18 @@ public abstract class DataInstance<T extends AbstractTreeElement<T>> implements 
 
     public abstract void initialize(InstanceInitializationFactory initializer, String instanceId);
 
+    public void replacePartialElements(List<TreeElement> elements) {
+        for (TreeElement element : elements) {
+            TreeElement root = (TreeElement) getRoot();
+            TreeElement matchingChild = root.getChild(element.getName(), element.getMultiplicity());
+
+            if (matchingChild != null) {
+                matchingChild.populatePartial(element);
+            }
+        }
+    }
+
+    public static class PartialElementEncounteredException extends RuntimeException {
+
+    }
 }

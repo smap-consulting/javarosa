@@ -18,26 +18,27 @@ package org.javarosa.core.model.actions;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.javarosa.core.test.Scenario.getRef;
-import static org.javarosa.core.util.XFormsElement.body;
-import static org.javarosa.core.util.XFormsElement.head;
-import static org.javarosa.core.util.XFormsElement.html;
-import static org.javarosa.core.util.XFormsElement.input;
-import static org.javarosa.core.util.XFormsElement.mainInstance;
-import static org.javarosa.core.util.XFormsElement.model;
-import static org.javarosa.core.util.XFormsElement.repeat;
-import static org.javarosa.core.util.XFormsElement.t;
-import static org.javarosa.core.util.XFormsElement.title;
+import static org.javarosa.test.Scenario.getRef;
+import static org.javarosa.test.XFormsElement.body;
+import static org.javarosa.test.XFormsElement.head;
+import static org.javarosa.test.XFormsElement.html;
+import static org.javarosa.test.XFormsElement.input;
+import static org.javarosa.test.XFormsElement.mainInstance;
+import static org.javarosa.test.XFormsElement.model;
+import static org.javarosa.test.XFormsElement.repeat;
+import static org.javarosa.test.XFormsElement.t;
+import static org.javarosa.test.XFormsElement.title;
 
 import java.io.IOException;
 import org.javarosa.core.model.actions.recordaudio.RecordAudioActions;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
 import org.javarosa.core.util.externalizable.DeserializationException;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 
 public class RecordAudioActionTest {
     @Test
-    public void recordAudioAction_isProcessedOnFormParse() throws IOException {
+    public void recordAudioAction_isProcessedOnFormParse() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Record audio form", html(
             head(
                 title("Record audio form"),
@@ -57,7 +58,7 @@ public class RecordAudioActionTest {
     }
 
     @Test
-    public void recordAudioAction_callsListenerActionTriggeredWhenTriggered() throws IOException {
+    public void recordAudioAction_callsListenerActionTriggeredWhenTriggered() throws IOException, XFormParser.ParseException {
         CapturingRecordAudioActionListener listener = new CapturingRecordAudioActionListener();
         RecordAudioActions.setRecordAudioListener(listener);
 
@@ -81,7 +82,7 @@ public class RecordAudioActionTest {
     }
 
     @Test
-    public void targetReferenceInRepeat_isContextualized() throws IOException {
+    public void targetReferenceInRepeat_isContextualized() throws IOException, XFormParser.ParseException {
         CapturingRecordAudioActionListener listener = new CapturingRecordAudioActionListener();
         RecordAudioActions.setRecordAudioListener(listener);
 
@@ -102,11 +103,11 @@ public class RecordAudioActionTest {
             )
         ));
 
-        assertThat(listener.getAbsoluteTargetRef(), is(getRef("/data/repeat[0]/recording")));
+        assertThat(listener.getAbsoluteTargetRef(), is(getRef("/data/repeat[1]/recording")));
     }
 
     @Test
-    public void serializationAndDeserialization_maintainsFields() throws IOException, DeserializationException {
+    public void serializationAndDeserialization_maintainsFields() throws IOException, DeserializationException, XFormParser.ParseException {
         Scenario scenario = Scenario.init("Record audio form", html(
             head(
                 title("Record audio form"),

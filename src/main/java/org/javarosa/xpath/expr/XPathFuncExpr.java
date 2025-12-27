@@ -16,27 +16,20 @@
 
 package org.javarosa.xpath.expr;
 
-import static java.lang.Double.NaN;
-
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.regex.Pattern;
+import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.javarosa.core.model.condition.EvaluationContext;
 import org.javarosa.core.model.condition.IFallbackFunctionHandler;
 import org.javarosa.core.model.condition.IFunctionHandler;
 import org.javarosa.core.model.condition.pivot.UnpivotableExpressionException;
+import org.javarosa.core.model.data.GeoPointData;
+import org.javarosa.core.model.data.UncastData;
 import org.javarosa.core.model.instance.DataInstance;
 import org.javarosa.core.model.instance.FormInstance;
 import org.javarosa.core.model.instance.TreeReference;
 import org.javarosa.core.model.utils.DateUtils;
 import org.javarosa.core.services.PropertyManager;
+import org.javarosa.core.util.Base64;
+import org.javarosa.core.util.Ed25519;
 import org.javarosa.core.util.GeoUtils;
 import org.javarosa.core.util.MathUtils;
 import org.javarosa.core.util.PropertyUtils;
@@ -50,7 +43,24 @@ import org.javarosa.xpath.XPathArityException;
 import org.javarosa.xpath.XPathNodeset;
 import org.javarosa.xpath.XPathTypeMismatchException;
 import org.javarosa.xpath.XPathUnhandledException;
+import org.jetbrains.annotations.NotNull;
 import org.joda.time.DateTime;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import static java.lang.Double.NaN;
+import static org.javarosa.xform.parse.RandomizeHelper.toNumericWithLongHash;
 
 /**
  * Representation of an xpath function expression.
@@ -76,6 +86,10 @@ public class XPathFuncExpr extends XPathExpression {
         if (id.name.equals("instance") && args[0] instanceof XPathStringLiteral) {
             XFormParser.recordInstanceFunctionCall(((XPathStringLiteral) args[0]).s);
         }
+    }
+
+    public XPathFuncExpr(XPathQName id) {
+        this(id, new XPathExpression[] {});
     }
 
     public String toString() {
@@ -480,19 +494,30 @@ public class XPathFuncExpr extends XPathExpression {
             List<GeoUtils.LatLong> latLongs = new XPathFuncExprGeo().getGpsCoordinatesFromNodeset(name, argVals[0]);
             return GeoUtils.calculateAreaOfGPSPolygonOnEarthInSquareMeters(latLongs);
         } else if (name.equals("distance")) {
-            if(args.length == 2) { // smap - Add caclulation of distance between two locations
-                GeoUtils.LatLong latLong1 = new XPathFuncExprGeo().getSingleGpsCoordinatesFromNodeset(name, argVals[0]);
-                GeoUtils.LatLong latLong2 = new XPathFuncExprGeo().getSingleGpsCoordinatesFromNodeset(name, argVals[1]);
-                List<GeoUtils.LatLong> latLongs = new ArrayList<>();
-                latLongs.add(latLong1);
-                latLongs.add(latLong2);
-                return GeoUtils.calculateDistance(latLongs);
+            // Upstream version includes smap's 2-point distance calculation (args.length > 1)
+            if (args.length == 1) {
+                if (argVals[0] instanceof XPathNodeset) {
+                    List<GeoUtils.LatLong> latLongs = new XPathFuncExprGeo().getGpsCoordinatesFromNodeset(name, argVals[0]);
+                    return GeoUtils.calculateDistance(latLongs);
+                } else if (argVals[0] instanceof String) {
+                    List<GeoUtils.LatLong> latLongs = new XPathFuncExprGeo().geopointsToLatLongs(name, ((String) argVals[0]).split(";"));
+                    return GeoUtils.calculateDistance(latLongs);
+                } else {
+                    throw new XPathUnhandledException("function 'distance' requires a field or text as the parameter.");
+                }
+            } else if (args.length > 1) {
+                // smap: Calculate distance between multiple geopoints (e.g., 2 points)
+                return GeoUtils.calculateDistance(new XPathFuncExprGeo().geopointsToLatLongs(name, argVals));
             } else {
-                assertArgsCount(name, args, 1);
-                List<GeoUtils.LatLong> latLongs = new XPathFuncExprGeo().getGpsCoordinatesFromNodeset(name, argVals[0]);
-                return GeoUtils.calculateDistance(latLongs);
+                throw new XPathUnhandledException("function 'distance' requires at least one parameter.");
             }
-        } else if (name.equals("digest") && (args.length == 2 || args.length == 3)) {
+        } else if (name.equals("geofence")) {
+            assertArgsCount(name, args, 2);
+            GeoPointData geoPointData = new GeoPointData().cast(new UncastData(XPathFuncExpr.toString(argVals[0])));
+            GeoUtils.LatLong point = new GeoUtils.LatLong(geoPointData.getPart(0), geoPointData.getPart(1));
+            List<GeoUtils.LatLong> latLongs = new XPathFuncExprGeo().getGpsCoordinatesFromNodeset(name, argVals[1]);
+            return GeoUtils.calculateIsPointInGPSPolygon(point, latLongs);
+         } else if (name.equals("digest") && (args.length == 2 || args.length == 3)) {
             return DigestAlgorithm.from(toString(argVals[1])).digest(
                 toString(argVals[0]),
                 args.length == 3 ? Encoding.from(toString(argVals[2])) : Encoding.BASE64
@@ -505,9 +530,15 @@ public class XPathFuncExpr extends XPathExpression {
                 return XPathNodeset.shuffle((XPathNodeset) argVals[0]);
 
             if (args.length == 2)
-                return XPathNodeset.shuffle((XPathNodeset) argVals[0], toNumeric(argVals[1]).longValue());
+                return XPathNodeset.shuffle((XPathNodeset) argVals[0], toNumericWithLongHash(argVals[1]));
 
-            throw new XPathUnhandledException("function \'randomize\' requires 1 or 2 arguments. " + args.length + " provided.");
+            throw new XPathUnhandledException("function 'randomize' requires 1 or 2 arguments. " + args.length + " provided.");
+        } else if (name.equals("base64-decode")) {
+            assertArgsCount(name, args, 1);
+            return base64Decode(argVals[0]);
+        } else if (name.equals("extract-signed")) {
+            assertArgsCount(name, args, 2);
+            return extractSigned(argVals[0], argVals[1]);
         } else {
             //check for custom handler
             IFunctionHandler handler = funcHandlers.get(name);
@@ -525,8 +556,8 @@ public class XPathFuncExpr extends XPathExpression {
 
     private static void assertArgsCount(String name, Object[] args, int count) {
         if (args.length != count) {
-            throw new XPathUnhandledException("function \'" + name + "\' requires " +
-                count + " arguments. Only " + args.length + " provided.");
+            throw new XPathUnhandledException("function '" + name + "'. Requires " +
+                count + " arguments but " + args.length + " provided.");
         }
     }
 
@@ -685,6 +716,32 @@ public class XPathFuncExpr extends XPathExpression {
             return toNumeric(o);
         }
 
+    }
+
+    /**
+     * Convert a non-zero-length string value to an integer by:
+     * - encoding it as utf-8
+     * - hashing it with sha256 (available cross-platform, including via browser crypto API)
+     * - interpreting the first 8 bytes of the hash as a long
+     *
+     * A zero-length string results in a 0L — this is the classic behaviour that we want
+     * to conserve for backward compatibility with a case that is expected to be common.
+     * In practical terms, we don't want the sort order of choice lists using an empty string as
+     * a seed to change with the introduction of this seed derivation mechanism.
+     */
+    public static long toLongHash(String sourceString) {
+        if (sourceString.length() == 0) return 0L;
+        byte[] hasheeBuf = sourceString.getBytes(Charset.forName("UTF-8"));
+        SHA256Digest hasher = new SHA256Digest();
+        hasher.update(hasheeBuf, 0, hasheeBuf.length);
+        byte[] digestBuf = new byte[32];
+        hasher.doFinal(digestBuf, 0);
+        return (ByteBuffer.wrap(digestBuf)).getLong(0);
+    }
+
+    public static long toLongHash(Object o) {
+        String sourceString = (String) unpack(o);
+        return toLongHash(sourceString);
     }
 
     /**
@@ -958,15 +1015,15 @@ public class XPathFuncExpr extends XPathExpression {
     }
 
     /**
-     * This provides a method of indexing fields stored in prior repeat groups.
+     * Provides a method of indexing fields stored in a repeat without writing an XPath filter expression.
      * <p>
-     * args[0] = generic XPath expression to index
-     * args[1] = generic XPath expression for group to index
-     * args[2] = index number for group
-     * args[3] = generic XPath expression for add'l group to index (if 5 or 7 parameters passed)
-     * args[4] = index number for group (if 5 or 7 parameters passed)
-     * args[5] = generic XPath expression for add'l group to index (if 7 parameters passed)
-     * args[6] = index number for group (if 7 parameters passed)
+     * args[0] = reference to a field inside one or more repeats
+     * args[1] = generic XPath expression for repeat to index
+     * args[2] = index number for repeat instance
+     * args[3] = generic XPath expression for add'l repeat to index (if 5 or 7 parameters passed)
+     * args[4] = index number for repeat (if 5 or 7 parameters passed)
+     * args[5] = generic XPath expression for add'l repeat to index (if 7 parameters passed)
+     * args[6] = index number for repeat (if 7 parameters passed)
      */
     public static Object indexedRepeat(DataInstance model, EvaluationContext ec, XPathExpression[] args, Object[] argVals) throws XPathTypeMismatchException {
         // initialize target and context references
@@ -982,7 +1039,7 @@ public class XPathFuncExpr extends XPathExpression {
         for (int pathargi = 1, idxargi = 2; idxargi < args.length; pathargi += 2, idxargi += 2) {
             // confirm that we were passed an XPath
             if (!(args[pathargi] instanceof XPathPathExpr)) {
-                throw new XPathTypeMismatchException("indexed-repeat(): parameter " + (pathargi + 1) + " must be XPath repeat-group reference");
+                throw new XPathTypeMismatchException("indexed-repeat(): parameter " + (pathargi + 1) + " must be a reference to a repeat");
             }
             // confirm that the passed XPath is a parent of our overall target path
             // Ensure we can deal with relative group refs by contextualizing with the EC's context ref
@@ -1269,6 +1326,25 @@ public class XPathFuncExpr extends XPathExpression {
         return Pattern.matches(re, str);
     }
 
+    private static String base64Decode(Object o1) {
+        String base64String = toString(o1);
+
+        byte[] decoded = Encoding.BASE64.decode(base64String.getBytes(StandardCharsets.UTF_8));
+        return new String(decoded, StandardCharsets.UTF_8);
+    }
+
+    private static String extractSigned(Object o1, Object o2) {
+        byte[] decodedContents = Base64.decode(toString(o1).getBytes());
+        byte[] decodedPublicKey = Base64.decode(toString(o2).getBytes());
+
+        String extracted = Ed25519.extractSigned(decodedContents, decodedPublicKey);
+        if (extracted != null) {
+            return extracted;
+        } else {
+            return "";
+        }
+    }
+
     private static Object[] subsetArgList(Object[] args, int start) {
         return subsetArgList(args, start, 1);
     }
@@ -1369,4 +1445,31 @@ public class XPathFuncExpr extends XPathExpression {
 
     }
 
+    @Override
+    public boolean isIdempotent() {
+        return Arrays.asList(IDEMPOTENT_FUNCTIONS).contains(id.toString()) &&
+            Arrays.stream(args).allMatch(XPathExpression::isIdempotent);
+    }
+
+    @Override
+    public boolean containsFunc(@NotNull String name) {
+        return name.equals(id.name) || Arrays.stream(args).anyMatch(expression -> expression.containsFunc(name));
+    }
+
+    public static final String[] IDEMPOTENT_FUNCTIONS = new String[]{
+        "regex",
+        "starts-with",
+        "ends-with",
+        "contains",
+        "substr",
+        "substring-before",
+        "substring-after",
+        "translate",
+        "string-length",
+        "normalize-space",
+        "concat",
+        "join",
+        "boolean-from-string",
+        "string"
+    };
 }

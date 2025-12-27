@@ -16,10 +16,6 @@
 
 package org.javarosa.xpath.expr;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-
 import org.javarosa.core.model.condition.EvaluationContext;
 import org.javarosa.core.model.instance.DataInstance;
 import org.javarosa.core.util.externalizable.DeserializationException;
@@ -27,6 +23,10 @@ import org.javarosa.core.util.externalizable.ExtUtil;
 import org.javarosa.core.util.externalizable.PrototypeFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 
 import static java.lang.Math.abs;
 import static org.javarosa.xpath.expr.XPathFuncExpr.toBoolean;
@@ -73,6 +73,11 @@ public class XPathEqExpr extends XPathBinaryOpExpr {
         return result;
     }
 
+    @Override
+    public boolean isIdempotent() {
+        return a.isIdempotent() && b.isIdempotent();
+    }
+
     public String toString() {
         return super.toString(equal ? "==" : "!=");
     }
@@ -93,6 +98,10 @@ public class XPathEqExpr extends XPathBinaryOpExpr {
         logger.debug("XPathEqExpr{}.writeExternal", id());
         ExtUtil.writeBool(out, equal);
         super.writeExternal(out);
+    }
+
+    public boolean isEqual() {
+        return equal;
     }
 
     private String id() {

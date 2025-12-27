@@ -15,13 +15,6 @@
  */
 package org.javarosa.core.model.instance;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-
 import org.javarosa.core.model.Constants;
 import org.javarosa.core.model.FormDef;
 import org.javarosa.core.model.FormElementStateListener;
@@ -50,6 +43,14 @@ import org.javarosa.xpath.expr.XPathEqExpr;
 import org.javarosa.xpath.expr.XPathExpression;
 import org.javarosa.xpath.expr.XPathPathExpr;
 import org.javarosa.xpath.expr.XPathStringLiteral;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 
 /**
  * <p>An element of a FormInstance.</p>
@@ -105,6 +106,7 @@ import org.javarosa.xpath.expr.XPathStringLiteral;
      * instance or null for the primary instance.
      */
     private String instanceName = null;
+    private boolean isPartial;
 
     /**
      * TreeElement with null name and 0 multiplicity? (a "hidden root" node?)
@@ -122,6 +124,11 @@ import org.javarosa.xpath.expr.XPathStringLiteral;
         this.multiplicity = multiplicity;
         this.parent = null;
         attributes = new ArrayList<TreeElement>(0);
+    }
+
+    public TreeElement(String name, int multiplicity, boolean isPartial) {
+        this(name, multiplicity);
+        this.isPartial = isPartial;
     }
 
     /**
@@ -221,6 +228,25 @@ import org.javarosa.xpath.expr.XPathStringLiteral;
     }
 
     @Override
+    @Nullable
+    public TreeElement getFirstChild(String name) {
+        return getChild(name, 0);
+    }
+
+    @Nullable
+    @Override
+    public TreeElement getFirstChild(String namespace, String name) {
+        TreeElement firstChild = getFirstChild(name);
+
+        if (firstChild == null || firstChild.getNamespace().equals(namespace)) {
+            return firstChild;
+        } else {
+            return null;
+        }
+    }
+
+    @Override
+    @Nullable
     public TreeElement getChild(String name, int multiplicity) {
         return children.get(name, multiplicity);
     }
@@ -560,11 +586,18 @@ import org.javarosa.xpath.expr.XPathStringLiteral;
         }
     }
 
+    @Nullable
     public String getAttributeValue() {
         if ( !isAttribute() ) {
             throw new IllegalStateException("this is not an attribute");
         }
-        return getValue().uncast().getString();
+
+        IAnswerData value = getValue();
+        if (value != null) {
+            return value.uncast().getString();
+        } else {
+            return null;
+        }
     }
 
     @Override
@@ -573,6 +606,7 @@ import org.javarosa.xpath.expr.XPathStringLiteral;
     }
 
     @Override
+    @Nullable
     public String getAttributeValue(String namespace, String name) {
         TreeElement element = getAttribute(namespace,name);
         return element == null ? null: getAttributeValue(element);
@@ -1112,5 +1146,21 @@ import org.javarosa.xpath.expr.XPathStringLiteral;
 
     public void setNamespacePrefix(String namespacePrefix) {
         this.namespacePrefix = namespacePrefix;
+    }
+
+    public boolean isPartial() {
+        return isPartial;
+    }
+
+    public void populatePartial(TreeElement element) {
+        if (isPartial) {
+            children.clear();
+
+            for (int i = 0; i < element.getNumChildren(); i++) {
+                addChild(element.getChildAt(i));
+            }
+
+            isPartial = false;
+        }
     }
 }

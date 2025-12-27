@@ -16,12 +16,14 @@
 
 package org.javarosa.core.model.data;
 
+import org.javarosa.core.util.externalizable.ExtUtil;
+import org.javarosa.core.util.externalizable.PrototypeFactory;
+import org.jetbrains.annotations.NotNull;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-
-import org.javarosa.core.util.externalizable.ExtUtil;
-import org.javarosa.core.util.externalizable.PrototypeFactory;
+import java.util.Objects;
 
 /**
  * A response to a question requesting a String Value
@@ -39,7 +41,7 @@ public class StringData implements IAnswerData {
 
     }
 
-    public StringData (String s) {
+    public StringData (@NotNull String s) {
         setValue(s);
     }
 
@@ -49,7 +51,7 @@ public class StringData implements IAnswerData {
     }
 
     @Override
-    public void setValue (Object o) {
+    public void setValue (@NotNull Object o) {
         //string should not be null or empty; the entire StringData reference should be null in this case
         if(o == null) {
             throw new NullPointerException("Attempt to set an IAnswerData class to null.");
@@ -58,7 +60,7 @@ public class StringData implements IAnswerData {
     }
 
     @Override
-    public Object getValue () {
+    public @NotNull Object getValue () {
         return s;
     }
 
@@ -92,5 +94,18 @@ public class StringData implements IAnswerData {
         return "StringData{" +
             "s='" + s + '\'' +
             '}';
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        StringData that = (StringData) o;
+        return Objects.equals(s, that.s);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(s);
     }
 }

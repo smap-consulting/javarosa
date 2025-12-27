@@ -17,15 +17,23 @@
 package org.javarosa.xform.util;
 
 import org.javarosa.core.model.FormDef;
+import org.javarosa.core.model.instance.TreeElement;
+import org.javarosa.core.reference.InvalidReferenceException;
+import org.javarosa.core.reference.ReferenceManager;
 import org.javarosa.core.util.externalizable.DeserializationException;
 import org.javarosa.core.util.externalizable.ExtUtil;
+import org.javarosa.xform.parse.ExternalInstanceParser;
+import org.javarosa.xform.parse.ExternalInstanceParserFactory;
 import org.javarosa.xform.parse.IXFormParserFactory;
 import org.javarosa.xform.parse.XFormParseException;
 import org.javarosa.xform.parse.XFormParser;
 import org.javarosa.xform.parse.XFormParserFactory;
+import org.javarosa.xml.util.InvalidStructureException;
+import org.javarosa.xml.util.UnfullfilledRequirementsException;
 import org.kxml2.kdom.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.DataInputStream;
 import java.io.FileReader;
@@ -46,6 +54,7 @@ public class XFormUtils {
     private static final Logger logger = LoggerFactory.getLogger(XFormUtils.class);
 
     private static IXFormParserFactory _factory = new XFormParserFactory();
+    private static ExternalInstanceParserFactory externalInstanceParserFactory = ExternalInstanceParser::new;
 
     public static IXFormParserFactory setXFormParserFactory(IXFormParserFactory factory) {
         IXFormParserFactory oldFactory = _factory;
@@ -53,7 +62,11 @@ public class XFormUtils {
         return oldFactory;
     }
 
-    public static FormDef getFormFromResource (String resource) {
+    public static void setExternalInstanceParserFactory(ExternalInstanceParserFactory factory) {
+        externalInstanceParserFactory = factory;
+    }
+
+    public static FormDef getFormFromResource (String resource) throws XFormParser.ParseException {
         InputStream is = System.class.getResourceAsStream(resource);
         if (is == null) {
             logger.error("Can't find form resource {}. Is it in the JAR?", resource);
@@ -64,7 +77,7 @@ public class XFormUtils {
     }
 
 
-    public static FormDef getFormRaw(InputStreamReader isr) throws XFormParseException, IOException{
+    public static FormDef getFormRaw(InputStreamReader isr) throws XFormParseException, IOException, XFormParser.ParseException {
         return _factory.getXFormParser(isr).parse();
     }
 
@@ -75,7 +88,7 @@ public class XFormUtils {
      * @return a FormDef for the parsed form
      * @throws XFormParseException if the form can’t be parsed
      */
-    public static FormDef getFormFromInputStream(InputStream is) throws XFormParseException {
+    public static FormDef getFormFromInputStream(InputStream is) throws XFormParseException, XFormParser.ParseException {
         return getFormFromInputStream(is, null);
     }
 
@@ -85,7 +98,7 @@ public class XFormUtils {
      * @param lastSavedSrc The src of the last-saved instance of this form (for auto-filling). If null,
      *                     no data will be loaded and the instance will be blank.
      */
-    public static FormDef getFormFromInputStream(InputStream is, String lastSavedSrc) throws XFormParseException {
+    public static FormDef getFormFromInputStream(InputStream is, String lastSavedSrc) throws XFormParser.ParseException {
         InputStreamReader isr = null;
         try {
             try {
@@ -96,8 +109,6 @@ public class XFormUtils {
 
             XFormParser xFormParser = _factory.getXFormParser(isr);
             return xFormParser.parse(lastSavedSrc);
-        } catch(IOException e) {
-            throw new XFormParseException("IO Exception during parse! " + e.getMessage());
         } finally {
             try {
                 if (isr != null) {
@@ -115,7 +126,7 @@ public class XFormUtils {
      * @param lastSavedSrc The src of the last-saved instance of this form (for auto-filling). If null,
      *                     no data will be loaded and the instance will be blank.
      */
-    public static FormDef getFormFromFormXml(String formXmlSrc, String lastSavedSrc) throws XFormParseException {
+    public static FormDef getFormFromFormXml(String formXmlSrc, String lastSavedSrc) throws XFormParseException, XFormParser.ParseException {
         InputStreamReader isr = null;
         try {
             isr = new FileReader(formXmlSrc);
@@ -168,6 +179,13 @@ public class XFormUtils {
         return returnForm;
     }
 
+    public static TreeElement getExternalInstance(ReferenceManager referenceManager, String id, String instanceSrc, boolean partial) throws UnfullfilledRequirementsException, InvalidStructureException, XmlPullParserException, IOException, InvalidReferenceException {
+        return externalInstanceParserFactory.getExternalInstanceParser().parse(referenceManager, id, instanceSrc, partial);
+    }
+
+    public static TreeElement getExternalInstance(ReferenceManager referenceManager, String id, String instanceSrc) throws UnfullfilledRequirementsException, InvalidStructureException, XmlPullParserException, IOException, InvalidReferenceException {
+        return getExternalInstance(referenceManager, id, instanceSrc, false);
+    }
 
     /////Parser Attribute warning stuff
 

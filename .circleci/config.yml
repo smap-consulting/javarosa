@@ -11,19 +11,18 @@ references:
     android_config: &android_config
         working_directory: *workspace
         docker:
-            - image: circleci/android:api-29
+            - image: cimg/android:2022.09.1
 
 jobs:
   build:
     working_directory: ~/work
     docker:
-      - image: circleci/openjdk:8-jdk
+      - image: cimg/openjdk:17.0.11
     steps:
       - checkout
       - restore_cache:
           key: jars-{{ checksum "build.gradle" }}
       - run: ./gradlew check jacocoTestReport javadoc jar
-      - run: bash <(curl -s https://codecov.io/bash)
       - save_cache:
           paths:
             - ~/.gradle
@@ -47,14 +46,14 @@ jobs:
       - *accept_licenses
       - run:
           name: Android Lint
-          command: ./gradlew androidLint --max-workers=1
+          command: ./gradlew -Pandroid lintDebug --max-workers=1
       - store_artifacts:
-          path: build/android-api-level-checker/app/build/reports/lint-results.html
+          path: build/reports/lint-results-debug.html
           destination: lint-results.html
   package:
     working_directory: ~/work
     docker:
-      - image: circleci/openjdk:latest
+      - image: cimg/openjdk:17.0.11
     steps:
       - checkout
       - restore_cache:

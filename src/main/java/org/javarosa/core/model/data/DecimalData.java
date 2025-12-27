@@ -16,12 +16,14 @@
 
 package org.javarosa.core.model.data;
 
+import org.javarosa.core.util.externalizable.ExtUtil;
+import org.javarosa.core.util.externalizable.PrototypeFactory;
+import org.jetbrains.annotations.NotNull;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-
-import org.javarosa.core.util.externalizable.ExtUtil;
-import org.javarosa.core.util.externalizable.PrototypeFactory;
+import java.util.Objects;
 
 
 /**
@@ -43,9 +45,6 @@ public class DecimalData implements IAnswerData {
     public DecimalData(double d) {
         this.d = d;
     }
-    public DecimalData(Double d) {
-        setValue(d);
-    }
 
     @Override
     public IAnswerData clone () {
@@ -58,12 +57,12 @@ public class DecimalData implements IAnswerData {
     }
 
     @Override
-    public Object getValue() {
+    public @NotNull Object getValue() {
         return d;
     }
 
     @Override
-    public void setValue(Object o) {
+    public void setValue(@NotNull Object o) {
         if(o == null) {
             throw new NullPointerException("Attempt to set an IAnswerData class to null.");
         }
@@ -92,5 +91,18 @@ public class DecimalData implements IAnswerData {
         } catch(NumberFormatException nfe) {
             throw new IllegalArgumentException("Invalid cast of data [" + data.value + "] to type Decimal");
         }
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        DecimalData that = (DecimalData) o;
+        return Double.compare(that.d, d) == 0;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(d);
     }
 }

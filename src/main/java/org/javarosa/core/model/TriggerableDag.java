@@ -16,20 +16,6 @@
 
 package org.javarosa.core.model;
 
-import static java.util.Collections.emptySet;
-
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.javarosa.core.model.condition.Condition;
 import org.javarosa.core.model.condition.EvaluationContext;
 import org.javarosa.core.model.condition.Recalculate;
@@ -48,6 +34,22 @@ import org.javarosa.debug.EventNotifier;
 import org.javarosa.form.api.FormEntryController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static java.util.Collections.emptySet;
 
 public class TriggerableDag {
     private static final Logger logger = LoggerFactory.getLogger(TriggerableDag.class);
@@ -94,6 +96,8 @@ public class TriggerableDag {
      * An index to look up relevance conditions for each repeat. See buildRelevancePerRepeat.
      */
     private Map<TreeReference, QuickTriggerable> relevancePerRepeat = new HashMap<>();
+
+    private boolean predicateCaching = true;
 
     TriggerableDag(EventNotifierAccessor accessor) {
         this.accessor = accessor;
@@ -402,6 +406,14 @@ public class TriggerableDag {
      * FormEntryController is based upon the FormDef, but has its own model and
      * controller independent of anything at the UI layer.
      */
+    public ValidateOutcome validate(FormEntryController formEntryControllerToBeValidated) {
+        return validate(formEntryControllerToBeValidated, true);
+    }
+
+    /**
+     * @deprecated Use 'validate' without the 'markCompleted' parameter, as the 'true' value has been the only one used.
+     */
+    @Deprecated
     public ValidateOutcome validate(FormEntryController formEntryControllerToBeValidated, boolean markCompleted) {
 
         formEntryControllerToBeValidated.jumpToIndex(FormIndex.createBeginningOfFormIndex());
@@ -514,11 +526,20 @@ public class TriggerableDag {
                                                          TreeReference changedRef, Set<QuickTriggerable> affectAllRepeatInstances, Set<QuickTriggerable> alreadyEvaluated) {
         Set<QuickTriggerable> evaluated = new HashSet<>();
 
+        EvaluationContext context;
+        if (predicateCaching) {
+            context = new EvaluationContext(evalContext, Collections.singletonList(
+                new IdempotentExpressionCacheFilterStrategy()
+            ));
+        } else {
+            context = evalContext;
+        }
+
         // Evaluate the provided set of triggerables in the order they appear
         // in the sorted DAG to ensure the correct sequence of evaluations
         for (QuickTriggerable qt : triggerablesDAG)
             if (toTrigger.contains(qt) && !alreadyEvaluated.contains(qt)) {
-                evaluateTriggerable(mainInstance, evalContext, qt, affectAllRepeatInstances.contains(qt), changedRef);
+                evaluateTriggerable(mainInstance, context, qt, affectAllRepeatInstances.contains(qt), changedRef);
 
                 evaluated.add(qt);
             }
@@ -725,4 +746,7 @@ public class TriggerableDag {
 
     // endregion
 
+    public void disablePredicateCaching() {
+        predicateCaching = false;
+    }
 }

@@ -16,12 +16,13 @@
 
 package org.javarosa.core.model.data;
 
+import org.javarosa.core.util.externalizable.ExtUtil;
+import org.javarosa.core.util.externalizable.PrototypeFactory;
+import org.jetbrains.annotations.NotNull;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-
-import org.javarosa.core.util.externalizable.ExtUtil;
-import org.javarosa.core.util.externalizable.PrototypeFactory;
 
 
 /**
@@ -43,9 +44,6 @@ public class LongData implements IAnswerData {
     public LongData(long n) {
         this.n = n;
     }
-    public LongData(Long n) {
-        setValue(n);
-    }
 
     @Override
     public IAnswerData clone () {
@@ -58,12 +56,12 @@ public class LongData implements IAnswerData {
     }
 
     @Override
-    public Object getValue() {
+    public @NotNull Object getValue() {
         return n;
     }
 
     @Override
-    public void setValue(Object o) {
+    public void setValue(@NotNull Object o) {
         if(o == null) {
             throw new NullPointerException("Attempt to set an IAnswerData class to null.");
         }

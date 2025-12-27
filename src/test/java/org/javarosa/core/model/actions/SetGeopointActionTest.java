@@ -19,9 +19,9 @@ package org.javarosa.core.model.actions;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.javarosa.core.test.AnswerDataMatchers.stringAnswer;
-import static org.javarosa.core.test.Scenario.getRef;
+import static org.javarosa.test.Scenario.getRef;
 import static org.javarosa.core.util.externalizable.ExtUtil.defaultPrototypes;
-import static org.javarosa.test.utils.ResourcePathHelper.r;
+import static org.javarosa.test.ResourcePathHelper.r;
 import static org.junit.Assert.assertThat;
 
 import java.io.DataInputStream;
@@ -33,9 +33,10 @@ import org.hamcrest.Matcher;
 import org.javarosa.core.model.actions.setgeopoint.SetGeopointAction;
 import org.javarosa.core.model.actions.setgeopoint.StubSetGeopointAction;
 import org.javarosa.core.model.data.StringData;
-import org.javarosa.core.test.Scenario;
+import org.javarosa.test.Scenario;
 import org.javarosa.core.util.externalizable.DeserializationException;
 import org.javarosa.xform.parse.XFormParseException;
+import org.javarosa.xform.parse.XFormParser;
 import org.junit.Test;
 
 public class SetGeopointActionTest {
@@ -43,19 +44,19 @@ public class SetGeopointActionTest {
         stringAnswer("no client implementation");
 
     @Test(expected = XFormParseException.class)
-    public void when_namespaceIsNotOdk_exceptionIsThrown() throws IOException {
+    public void when_namespaceIsNotOdk_exceptionIsThrown() throws IOException, XFormParser.ParseException {
         Scenario.init(r("setgeopoint-action-bad-namespace.xml"));
     }
 
     @Test
-    public void when_instanceIsLoaded_locationIsSetAtTarget() throws IOException {
+    public void when_instanceIsLoaded_locationIsSetAtTarget() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init(r("setgeopoint-action-instance-load.xml"));
 
         assertThat(scenario.answerOf("/data/location"), is(EXPECTED_STUB_ANSWER));
     }
 
     @Test
-    public void when_triggerNodeIsUpdated_locationIsSetAtTarget() throws IOException {
+    public void when_triggerNodeIsUpdated_locationIsSetAtTarget() throws IOException, XFormParser.ParseException {
         Scenario scenario = Scenario.init(r("setgeopoint-action-value-changed.xml"));
 
         // The test form has no default value at /data/location, and
