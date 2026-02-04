@@ -37,6 +37,7 @@ import org.javarosa.xpath.expr.XPathBinaryOpExpr;
 import org.javarosa.xpath.expr.XPathExpression;
 import org.javarosa.xpath.expr.XPathFuncExpr;
 import org.javarosa.xpath.expr.XPathPathExpr;
+import org.javarosa.xpath.expr.XPathStringLiteral;
 import org.javarosa.xpath.expr.XPathUnaryOpExpr;
 import org.javarosa.xpath.parser.XPathSyntaxException;
 
@@ -137,8 +138,52 @@ public class XPathConditional implements IConditionExpr {
             getTriggers(((XPathUnaryOpExpr)x).a, contextRef, originalContext, triggersSoFar);
         } else if (x instanceof XPathFuncExpr) {
             XPathFuncExpr fx = (XPathFuncExpr)x;
-            for (int i = 0; i < fx.args.length; i++)
+            // smap - for pulldata/search functions, also extract triggers from ${...} patterns in string literal args
+            String funcName = fx.id.toString().toLowerCase();
+            boolean isPulldataOrSearch = funcName.equals("pulldata") || funcName.equals("search");
+
+            for (int i = 0; i < fx.args.length; i++) {
                 getTriggers(fx.args[i], contextRef, originalContext, triggersSoFar);
+
+                // smap - for pulldata/search, parse string literals for ${...} references
+                if (isPulldataOrSearch && fx.args[i] instanceof XPathStringLiteral) {
+                    extractTriggersFromString(((XPathStringLiteral)fx.args[i]).s, contextRef, originalContext, triggersSoFar);
+                }
+            }
+        }
+    }
+
+    // smap - extract /main/... paths from string literals and add their references as triggers
+    // In FieldTask, ${question} syntax is converted to /main/question before expression parsing
+    private static void extractTriggersFromString(String s, TreeReference contextRef,
+            TreeReference originalContext, Set<TreeReference> triggersSoFar) {
+        if (s == null || s.isEmpty()) return;
+
+        int start = 0;
+        while ((start = s.indexOf("/main/", start)) != -1) {
+            // Find the end of the path - it ends at space, operator, or end of string
+            int end = start + 6; // skip "/main/"
+            while (end < s.length()) {
+                char c = s.charAt(end);
+                if (c == ' ' || c == '=' || c == '!' || c == '<' || c == '>' || c == ')' || c == '\'' || c == '"') {
+                    break;
+                }
+                end++;
+            }
+
+            String path = s.substring(start, end).trim();
+            if (!path.isEmpty()) {
+                try {
+                    // Parse the absolute path as XPath and add as trigger
+                    XPathExpression expr = XPathParseTool.parseXPath(path);
+                    if (expr instanceof XPathPathExpr) {
+                        getTriggers(expr, contextRef, originalContext, triggersSoFar);
+                    }
+                } catch (XPathSyntaxException e) {
+                    // Invalid path, skip
+                }
+            }
+            start = end;
         }
     }
 
