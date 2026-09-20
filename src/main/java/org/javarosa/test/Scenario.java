@@ -273,7 +273,7 @@ public class Scenario {
         new XFormsModule().registerModule();
 
         // Serialize form in a temp file
-        File tempFile = TempFileUtils.createTempFile("javarosa", "test");
+        File tempFile = TempFileUtils.createTempFile("test");
         formDef.writeExternal(new DataOutputStream(new FileOutputStream(tempFile)));
 
         // Create an empty FormDef and deserialize the form into it
@@ -434,28 +434,27 @@ public class Scenario {
     /**
      * Initializes the Scenario using a form defined using the DSL in XFormsElement
      */
-    // TODO Extract the form's name from the provided XFormsElement object to simplify args
-    public static Scenario init(String formName, XFormsElement form) throws IOException, XFormParser.ParseException {
-        File tempDir = TempFileUtils.createTempDir("javarosa");
-        File formFile = TempFileUtils.createTempFile(tempDir, formName, "xml");
+    public static Scenario init(XFormsElement form) throws IOException, XFormParser.ParseException {
+        File tempDir = TempFileUtils.createTempDir();
+        File formFile = TempFileUtils.createTempFile(tempDir, "xml");
         String xml = form.asXml();
         System.out.println(xml);
         FileUtils.write(formFile, xml, UTF_8);
         return Scenario.init(formFile);
     }
 
-    public static Scenario init(String formName, XFormsElement form, Function<FormDef, FormEntryController> controllerSupplier) throws IOException, XFormParser.ParseException {
-        File tempDir = TempFileUtils.createTempDir("javarosa");
-        File formFile = TempFileUtils.createTempFile(tempDir, formName, "xml");
+    public static Scenario init(XFormsElement form, Function<FormDef, FormEntryController> controllerSupplier) throws IOException, XFormParser.ParseException {
+        File tempDir = TempFileUtils.createTempDir();
+        File formFile = TempFileUtils.createTempFile(tempDir, "xml");
         String xml = form.asXml();
         System.out.println(xml);
         FileUtils.write(formFile, xml, UTF_8);
         return Scenario.init(formFile, controllerSupplier);
     }
 
-    public static FormDef createFormDef(String formName, XFormsElement form) throws IOException, XFormParser.ParseException {
-        File tempDir = TempFileUtils.createTempDir("javarosa");
-        File formFile = TempFileUtils.createTempFile(tempDir, formName, "xml");
+    public static FormDef createFormDef(XFormsElement form) throws IOException, XFormParser.ParseException {
+        File tempDir = TempFileUtils.createTempDir();
+        File formFile = TempFileUtils.createTempFile(tempDir, "xml");
         String xml = form.asXml();
         System.out.println(xml);
         FileUtils.write(formFile, xml, UTF_8);
@@ -598,6 +597,13 @@ public class Scenario {
     }
 
     public AnswerResult answer(SelectChoice choice) {
+        return answer(new SelectOneData(choice.selection()));
+    }
+
+    public AnswerResult answer(String xPath, SelectChoice choice) {
+        createMissingRepeats(xPath);
+        TreeReference ref = getRef(xPath);
+        silentJump(getIndexOf(ref));
         return answer(new SelectOneData(choice.selection()));
     }
 

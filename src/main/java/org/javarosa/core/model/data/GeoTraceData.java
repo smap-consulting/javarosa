@@ -25,6 +25,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A response to a question requesting an GeoTrace Value.
@@ -45,18 +46,18 @@ public class GeoTraceData implements IAnswerData, IExprDataType {
      *
      */
     public static class GeoTrace {
-        public final ArrayList<double[]> points;
+        public final List<double[]> points;
 
         public GeoTrace() {
             points = new ArrayList<>();
         }
 
-        public GeoTrace(ArrayList<double[]> points) {
+        public GeoTrace(List<double[]> points) {
             this.points = points;
         }
     }
 
-    public final ArrayList<GeoPointData> points = new ArrayList<>();
+    public final List<GeoPointData> points = new ArrayList<>();
 
 
     /**
@@ -100,7 +101,7 @@ public class GeoTraceData implements IAnswerData, IExprDataType {
         boolean first = true;
         for ( GeoPointData p : points ) {
             if ( !first ) {
-                b.append("; ");
+                b.append(";");
             }
             first = false;
             b.append(p.getDisplayText());
@@ -204,5 +205,18 @@ public class GeoTraceData implements IAnswerData, IExprDataType {
     @Override
     public String toString() {
         return getDisplayText();
+    }
+
+    @Override
+    public final boolean equals(Object o) {
+        if (!(o instanceof GeoTraceData)) return false;
+
+        GeoTraceData data = (GeoTraceData) o;
+        return points.equals(data.points);
+    }
+
+    @Override
+    public int hashCode() {
+        return points.hashCode();
     }
 }

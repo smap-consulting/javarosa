@@ -50,6 +50,7 @@ import org.javarosa.test.Scenario;
 import org.javarosa.test.XFormsElement;
 import org.javarosa.form.api.FormEntryCaption;
 import org.javarosa.xform.parse.XFormParser;
+import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
 /**
  * See testAnswerConstraint() for an example of how to write the
@@ -83,7 +84,7 @@ public class FormDefTest {
             body(input("/data/a"))
         );
 
-        Scenario scenario = Scenario.init("Some form", formDef);
+        Scenario scenario = Scenario.init(formDef);
 
         scenario.next();
         Scenario.AnswerResult result = scenario.answer("00000");
@@ -103,7 +104,7 @@ public class FormDefTest {
     //region Repeat relevance
     @Test
     public void repeatRelevanceChanges_whenDependentValuesOfRelevanceExpressionChange() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Repeat relevance - dynamic expression", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Repeat relevance - dynamic expression"),
                 model(
@@ -132,7 +133,7 @@ public class FormDefTest {
 
     @Test
     public void repeatIsIrrelevant_whenRelevanceSetToFalse() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Repeat relevance - false()", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Repeat relevance - false()"),
                 model(
@@ -154,7 +155,7 @@ public class FormDefTest {
 
     @Test
     public void repeatRelevanceChanges_whenDependentValuesOfGrandparentRelevanceExpressionChange() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Repeat relevance - dynamic expression", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Repeat relevance - dynamic expression"),
                 model(
@@ -187,7 +188,7 @@ public class FormDefTest {
 
     @Test
     public void repeatIsIrrelevant_whenGrandparentRelevanceSetToFalse() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Repeat relevance - false()", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Repeat relevance - false()"),
                 model(
@@ -214,7 +215,7 @@ public class FormDefTest {
 
     @Test
     public void nestedRepeatRelevance_updatesBasedOnParentPosition() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Nested repeat relevance", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Nested repeat relevance"),
                 model(
@@ -274,7 +275,7 @@ public class FormDefTest {
 
     @Test
     public void innerRepeatGroupIsIrrelevant_whenItsParentRepeatGroupDoesNotExist() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Nested repeat relevance", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Nested repeat relevance"),
                 model(
@@ -303,7 +304,7 @@ public class FormDefTest {
 
     @Test
     public void canCreateRepeat_returnsFalse_when_repeatCountSetButTheGroupItBelongsToDoesNotExist() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("Nested repeat relevance", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("Nested repeat relevance"),
                 model(
@@ -340,7 +341,7 @@ public class FormDefTest {
 
     @Test
     public void fillTemplateString_resolvesRelativeReferences() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("<output> with relative ref", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("output with relative ref"),
                 model(
@@ -376,7 +377,7 @@ public class FormDefTest {
 
     @Test
     public void fillTemplateString_resolvesRelativeReferences_inItext() throws IOException, XFormParser.ParseException {
-        Scenario scenario = Scenario.init("<output> with relative ref in translation", html(
+        Scenario scenario = Scenario.init(html(
             head(
                 title("output with relative ref in translation"),
                 model(
@@ -416,7 +417,7 @@ public class FormDefTest {
 
     @Test
     public void canAddFunctionHandlersBeforeInitialize() throws Exception {
-        FormDef formDef = Scenario.createFormDef("custom-func-form", html(
+        FormDef formDef = Scenario.createFormDef(html(
             head(
                 title("custom-func-form"),
                 model(
@@ -436,13 +437,13 @@ public class FormDefTest {
 
         formDef.getEvaluationContext().addFunctionHandler(new IFunctionHandler() {
             @Override
-            public String getName() {
+            public @NotNull String getName() {
                 return "custom-func";
             }
 
             @Override
-            public List<Class[]> getPrototypes() {
-                return new ArrayList<Class[]>();
+            public @NotNull List<Class<?>[]> getPrototypes() {
+                return new ArrayList<>();
             }
 
             @Override
@@ -451,12 +452,7 @@ public class FormDefTest {
             }
 
             @Override
-            public boolean realTime() {
-                return false;
-            }
-
-            @Override
-            public Object eval(Object[] args, EvaluationContext ec) {
+            public @NotNull Object eval(Object @NotNull [] args, @NotNull EvaluationContext ec) {
                 return "blah";
             }
         });
