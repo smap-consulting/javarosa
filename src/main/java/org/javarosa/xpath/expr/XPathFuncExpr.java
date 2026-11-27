@@ -16,6 +16,21 @@
 
 package org.javarosa.xpath.expr;
 
+import static java.lang.Double.NaN;
+import static org.javarosa.xform.parse.RandomizeHelper.toNumericWithLongHash;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.regex.Pattern;
 import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.javarosa.core.model.condition.EvaluationContext;
 import org.javarosa.core.model.condition.IFallbackFunctionHandler;
@@ -45,22 +60,6 @@ import org.javarosa.xpath.XPathTypeMismatchException;
 import org.javarosa.xpath.XPathUnhandledException;
 import org.jetbrains.annotations.NotNull;
 import org.joda.time.DateTime;
-
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.regex.Pattern;
-
-import static java.lang.Double.NaN;
-import static org.javarosa.xform.parse.RandomizeHelper.toNumericWithLongHash;
 
 /**
  * Representation of an xpath function expression.
@@ -204,7 +203,7 @@ public class XPathFuncExpr extends XPathExpression {
             return toBoolean(argVals[0]);
         } else if (name.equals("number")) {
             assertArgsCount(name, args, 1);
-            return toNumeric(argVals[0]);
+            return toDouble(argVals[0]);
         } else if (name.equals("int")) { //non-standard
             assertArgsCount(name, args, 1);
             return toInt(argVals[0]);
@@ -345,7 +344,8 @@ public class XPathFuncExpr extends XPathExpression {
             }
         } else if (name.equals("today")) {
             assertArgsCount(name, args, 0);
-            return DateUtils.roundDate(new Date());
+            DateTime dt = new DateTime();
+            return DateUtils.roundDate(dt.toDate());
         } else if (name.equals("now")) {
             assertArgsCount(name, args, 0);
             return new DateTime().toDate();
@@ -710,12 +710,15 @@ public class XPathFuncExpr extends XPathExpression {
     }
 
     public static Double toDouble(Object o) {
+        if (o instanceof XPathNodeset) {
+            o = ((XPathNodeset) o).unpack();
+        }
+
         if (o instanceof Date) {
-            return DateUtils.fractionalDaysSinceEpoch((Date) o);
+            return DateUtils.toDouble((Date) o);
         } else {
             return toNumeric(o);
         }
-
     }
 
     /**
@@ -838,7 +841,17 @@ public class XPathFuncExpr extends XPathExpression {
         } else if (o instanceof String) {
             val = (String) o;
         } else if (o instanceof Date) {
-            val = DateUtils.formatDate((Date) o, DateUtils.FORMAT_ISO8601);
+            Date d = (Date) o;
+            // Date cannot distinguish XForms types. Treat sentinel dates as times,
+            // midnight as dates, and everything else as dateTime.
+            // Actual dates on the sentinel and dateTimes at midnight are ambiguous.
+            if (DateUtils.isTime(d)) {
+                val = DateUtils.format(d, "%H:%M:%S");
+            } else if (DateUtils.isMidnight(d)) {
+                val = DateUtils.formatDate(d, DateUtils.FORMAT_ISO8601);
+            } else {
+                val = DateUtils.formatDateTime(d, DateUtils.FORMAT_ISO8601);
+            }
         } else if (o instanceof IExprDataType) {
             val = ((IExprDataType) o).toString();
         }
@@ -1360,7 +1373,7 @@ public class XPathFuncExpr extends XPathExpression {
             throw new RuntimeException("error in subsetting arglist");
         }
 
-        Object[] subargs = new Object[(int) MathUtils.divLongNotSuck(args.length - start - 1, skip) + 1];
+        Object[] subargs = new Object[(int) Math.floorDiv(args.length - start - 1, skip) + 1];
         for (int i = start, j = 0; i < args.length; i += skip, j++) {
             subargs[j] = args[i];
         }

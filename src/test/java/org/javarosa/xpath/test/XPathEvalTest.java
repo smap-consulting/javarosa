@@ -49,15 +49,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import org.javarosa.core.model.condition.EvaluationContext;
+import org.javarosa.core.model.data.DateData;
+import org.javarosa.core.model.data.DateTimeData;
 import org.javarosa.core.model.data.IntegerData;
 import org.javarosa.core.model.data.StringData;
+import org.javarosa.core.model.data.TimeData;
+import org.javarosa.core.model.data.UncastData;
 import org.javarosa.core.model.instance.FormInstance;
 import org.javarosa.core.model.instance.TreeElement;
 import org.javarosa.core.model.instance.TreeReference;
 import org.javarosa.core.model.utils.DateUtils;
+import org.javarosa.xpath.XPathException;
 import org.javarosa.xpath.XPathNodeset;
 import org.javarosa.xpath.XPathParseTool;
-import org.javarosa.xpath.XPathException;
 import org.javarosa.xpath.XPathTypeMismatchException;
 import org.javarosa.xpath.XPathUnhandledException;
 import org.javarosa.xpath.XPathUnsupportedException;
@@ -199,6 +203,23 @@ public class XPathEvalTest {
         testEval("string('  ')", "  ");
         testEval("string('a string')", "a string");
         testEval("string(date('1989-11-09'))", "1989-11-09");
+        withLocaleAndTimeZone(locale, GMT, () -> {
+            // Sentinel takes precedence over midnight.
+            testEval("string(date('1900-01-01'))", "00:00:00");
+            testEval("string(date-time('1900-01-01T10:30:00'))", "10:30:00");
+
+            // Midnight takes precedence over dateTime.
+            testEval("string(date('2024-07-15'))", "2024-07-15");
+            testEval("string(date-time('2024-07-15T00:00:00'))", "2024-07-15");
+
+            // Other values remain dateTimes.
+            testEval("string(date-time('2024-07-15T10:30:00'))",
+                "2024-07-15T10:30:00.000Z");
+        });
+        withLocaleAndTimeZone(locale, TimeZone.getTimeZone("America/Los_Angeles"), () -> {
+            testEval("string(date-time('1900-01-01T00:00:00'))", "00:00:00");
+            testEval("string(date-time('1900-01-01T10:30:00'))", "10:30:00");
+        });
         testEval("string(convertible())", null, ec, "hi");
         testEval("string(inconvertible())", null, ec, new XPathTypeMismatchException());
         testEval("int('100')", 100.0);
@@ -276,6 +297,114 @@ public class XPathEvalTest {
     }
 
     @Test
+    public void date_comparisons() {
+        FormInstance instance = new FormInstance(new TreeElement("data"));
+
+        String[] dates = {
+            "1969-12-31",
+            "2026-07-15",
+            "2026-07-15",
+            "2026-07-16"
+        };
+
+        for (int i = 0; i < dates.length; i++) {
+            TreeElement node = new TreeElement("date" + i);
+            node.setValue(new DateData().cast(new UncastData(dates[i])));
+            instance.getRoot().addChild(node);
+        }
+
+        testEval("/data/date1 = /data/date2", instance, null, TRUE);
+        testEval("/data/date1 = /data/date3", instance, null, FALSE);
+        testEval("/data/date1 != /data/date3", instance, null, TRUE);
+        testEval("/data/date1 != /data/date2", instance, null, FALSE);
+
+        testEval("/data/date1 < /data/date3", instance, null, TRUE);
+        testEval("/data/date1 < /data/date2", instance, null, FALSE);
+        testEval("/data/date1 <= /data/date2", instance, null, TRUE);
+        testEval("/data/date3 <= /data/date1", instance, null, FALSE);
+
+        testEval("/data/date3 > /data/date1", instance, null, TRUE);
+        testEval("/data/date1 > /data/date2", instance, null, FALSE);
+        testEval("/data/date1 >= /data/date2", instance, null, TRUE);
+        testEval("/data/date0 >= /data/date1", instance, null, FALSE);
+
+        testEval("/data/date0 < /data/date1", instance, null, TRUE);
+    }
+
+    @Test
+    public void time_comparisons() {
+        FormInstance instance = new FormInstance(new TreeElement("data"));
+
+        String[] times = {
+            "01:00:00",
+            "12:00:00",
+            "12:00:00",
+            "23:00:00"
+        };
+
+        for (int i = 0; i < times.length; i++) {
+            TreeElement node = new TreeElement("time" + i);
+            node.setValue(new TimeData().cast(new UncastData(times[i])));
+            instance.getRoot().addChild(node);
+        }
+
+        testEval("/data/time1 = /data/time2", instance, null, TRUE);
+        testEval("/data/time1 = /data/time3", instance, null, FALSE);
+        testEval("/data/time1 != /data/time3", instance, null, TRUE);
+        testEval("/data/time1 != /data/time2", instance, null, FALSE);
+
+        testEval("/data/time1 < /data/time3", instance, null, TRUE);
+        testEval("/data/time1 < /data/time2", instance, null, FALSE);
+        testEval("/data/time1 <= /data/time2", instance, null, TRUE);
+        testEval("/data/time3 <= /data/time1", instance, null, FALSE);
+
+        testEval("/data/time3 > /data/time1", instance, null, TRUE);
+        testEval("/data/time1 > /data/time2", instance, null, FALSE);
+        testEval("/data/time1 >= /data/time2", instance, null, TRUE);
+        testEval("/data/time0 >= /data/time1", instance, null, FALSE);
+
+        testEval("/data/time0 < /data/time3", instance, null, TRUE);
+    }
+
+    @Test
+    public void datetime_comparisons() {
+        FormInstance instance = new FormInstance(new TreeElement("data"));
+
+        String[] datetimes = {
+            "2026-07-15T11:00:00Z",
+            "2026-07-15T12:00:00Z",
+            "2026-07-15T14:00:00+02:00",
+            "2026-07-15T13:00:00Z",
+            "2026-07-15T11:00:00-02:00"
+        };
+
+        for (int i = 0; i < datetimes.length; i++) {
+            TreeElement node = new TreeElement("datetime" + i);
+            node.setValue(new DateTimeData().cast(new UncastData(datetimes[i])));
+            instance.getRoot().addChild(node);
+        }
+
+        // Different offsets, same instant.
+        testEval("/data/datetime1 = /data/datetime2", instance, null, TRUE);
+        testEval("/data/datetime1 = /data/datetime3", instance, null, FALSE);
+        testEval("/data/datetime1 != /data/datetime3", instance, null, TRUE);
+        testEval("/data/datetime1 != /data/datetime2", instance, null, FALSE);
+
+        testEval("/data/datetime1 < /data/datetime3", instance, null, TRUE);
+        testEval("/data/datetime1 < /data/datetime2", instance, null, FALSE);
+        testEval("/data/datetime1 <= /data/datetime2", instance, null, TRUE);
+        testEval("/data/datetime3 <= /data/datetime1", instance, null, FALSE);
+
+        testEval("/data/datetime3 > /data/datetime1", instance, null, TRUE);
+        testEval("/data/datetime1 > /data/datetime2", instance, null, FALSE);
+        testEval("/data/datetime1 >= /data/datetime2", instance, null, TRUE);
+        testEval("/data/datetime0 >= /data/datetime1", instance, null, FALSE);
+
+        // Earlier wall-clock time, later instant.
+        testEval("/data/datetime4 > /data/datetime1", instance, null, TRUE);
+    }
+
+    @Test
     public void other_string_functions() {
         testEval("normalize-space('')", "");
         testEval("normalize-space('  ')", "");
@@ -331,7 +460,7 @@ public class XPathEvalTest {
             testEval("date(true())", new XPathTypeMismatchException());
             testEval("date(convertible())", null, ec, new XPathTypeMismatchException());
             testEval("format-date('2018-01-02T10:20:30.123', \"%Y-%m-%e %H:%M:%S\")", "2018-01-2 10:20:30");
-            testEval("date-time('2000-01-01T10:20:30.000')", DateUtils.getDateTimeFromString("2000-01-01T10:20:30.000"));
+            testEval("date-time('2000-01-01T10:20:30.000')", DateUtils.parseDateTime("2000-01-01T10:20:30.000"));
             testEval("decimal-date-time('2000-01-01T10:20:30.000')", 10957.430902777778);
             testEval("decimal-time('2000-01-01T10:20:30.000+03:00')", .30590277777810115);
             testEval("decimal-date-time('-1000')", new XPathTypeMismatchException());

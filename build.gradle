@@ -2,15 +2,17 @@ buildscript {
     repositories {
         google()
         mavenCentral()
-        maven {
-            url = uri("https://plugins.gradle.org/m2/")
-        }
+        gradlePluginPortal()
     }
 
     dependencies {
         classpath("com.android.tools.build:gradle:9.1.1")
         classpath("me.champeau.jmh:jmh-gradle-plugin:0.7.3")
     }
+}
+
+plugins {
+    id 'com.vanniktech.maven.publish' version '0.37.0' apply false
 }
 
 /**
@@ -22,7 +24,7 @@ if (!project.hasProperty("android")) {
     apply plugin: 'checkstyle'
     apply plugin: 'jacoco'
     apply plugin: 'me.champeau.jmh'
-    apply plugin: 'maven-publish'
+    apply plugin: 'com.vanniktech.maven.publish'
 } else {
     apply plugin: 'com.android.library'
 }
@@ -39,31 +41,20 @@ repositories {
 }
 
 if (!project.hasProperty("android")) {
-    sourceSets {
-        main {
-            java.srcDirs = ['src/main/java']
-            resources.srcDirs = ['src/main/resources']
-        }
-        test {
-            java.srcDirs = ['src/test/java']
-            resources.srcDirs = ['src/test/resources']
-        }
-    }
-
     java {
         toolchain {
             languageVersion = JavaLanguageVersion.of(17)
         }
     }
 
-    tasks.named('compileJava', JavaCompile) {
-        options.encoding = "UTF-8"
-        options.compilerArgs << "-Xlint:deprecation"
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs.add('-Xlint:deprecation')
     }
 
-    tasks.named('compileTestJava', JavaCompile) {
-        options.encoding = "UTF-8"
-        options.compilerArgs << "-Xlint:deprecation"
+    tasks.named('compileJava', JavaCompile) {
+        options.release = 17
     }
 
     // TODO: does not build UML diagrams
@@ -106,14 +97,45 @@ if (!project.hasProperty("android")) {
         duplicateClassesStrategy = DuplicatesStrategy.WARN
     }
 
-    publishing {
-        publications {
-            mavenJava(MavenPublication) {
-                groupId = 'org.getodk'
-                artifactId = 'javarosa'
-                // smap: Version reflects upstream 6.0.0 + smap customizations
-                version = '6.0.0-smap'
-                from components.java
+    group = 'org.getodk'
+
+    // smap: fixed version, upstream 7.0.0 + smap customizations
+    version = '7.0.0-smap'
+
+    mavenPublishing {
+        publishToMavenCentral(true)
+
+        if (providers.environmentVariable('ORG_GRADLE_PROJECT_signingInMemoryKey').isPresent()) {
+            signAllPublications()
+        }
+
+        coordinates(group.toString(), 'javarosa', version.toString())
+
+        pom {
+            name = 'javarosa'
+            description = 'A Java library for rendering ODK XForms'
+            url = 'https://github.com/getodk/javarosa'
+
+            licenses {
+                license {
+                    name = 'The Apache Software License, Version 2.0'
+                    url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                }
+            }
+
+            developers {
+                developer {
+                    name = 'getodk'
+                    email = 'email@getodk.org'
+                    organization = 'Get ODK'
+                    organizationUrl = 'https://getodk.org'
+                }
+            }
+
+            scm {
+                connection = 'scm:git:https://github.com/getodk/javarosa.git'
+                developerConnection = 'scm:git:ssh://git@github.com/getodk/javarosa.git'
+                url = 'https://github.com/getodk/javarosa'
             }
         }
     }
@@ -152,24 +174,19 @@ if (!project.hasProperty("android")) {
 }
 
 dependencies {
-    // Be sure to update dependencies in pom.xml to match
     api 'joda-time:joda-time:2.10.13'
     api 'org.slf4j:slf4j-api:1.7.33'
-    api 'com.fasterxml.jackson.core:jackson-databind:2.13.1'
-    api 'org.jetbrains.kotlin:kotlin-stdlib:1.6.10'
-    api 'org.bouncycastle:bcprov-jdk18on:1.77'
+    api 'com.fasterxml.jackson.core:jackson-databind:2.22.3'
+    api 'org.jetbrains.kotlin:kotlin-stdlib:2.4.20'
+    api 'org.bouncycastle:bcprov-jdk18on:1.86'
     api 'net.sf.kxml:kxml2:2.3.0'
     compileOnly 'org.jetbrains:annotations:26.0.2'
 
-    // Upgrade to version higher than 1.4 when Collect minSDK >= 26
     api 'org.apache.commons:commons-csv:1.4'
+    api 'commons-io:commons-io:2.14.0'
 
-    // Upgrade to version higher than 2.5 when Collect minSDK >= 26
-    api 'commons-io:commons-io:2.5'
-
-    testImplementation 'ch.qos.logback:logback-classic:1.2.10'
+    testImplementation 'ch.qos.logback:logback-classic:1.6.3'
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'net.sf.kxml:kxml2:2.3.0'
     testImplementation 'org.hamcrest:hamcrest-all:1.3'
     testCompileOnly 'org.jetbrains:annotations:26.0.2'
 }

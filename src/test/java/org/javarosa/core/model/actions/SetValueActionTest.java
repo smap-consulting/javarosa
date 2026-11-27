@@ -16,15 +16,6 @@
 
 package org.javarosa.core.model.actions;
 
-import org.javarosa.core.util.externalizable.DeserializationException;
-import org.javarosa.test.Scenario;
-import org.javarosa.xform.parse.XFormParser;
-import org.javarosa.xpath.XPathTypeMismatchException;
-import org.junit.Ignore;
-import org.junit.Test;
-
-import java.io.IOException;
-
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.nullValue;
@@ -46,9 +37,17 @@ import static org.javarosa.test.XFormsElement.t;
 import static org.javarosa.test.XFormsElement.title;
 import static org.junit.Assert.fail;
 
+import java.time.LocalDate;
+import java.util.TimeZone;
+import org.javarosa.test.Scenario;
+import org.javarosa.test.utils.SystemHelper;
+import org.javarosa.xpath.XPathTypeMismatchException;
+import org.junit.Ignore;
+import org.junit.Test;
+
 public class SetValueActionTest {
     @Test
-    public void when_triggerNodeIsUpdated_targetNodeCalculation_isEvaluated() throws IOException, XFormParser.ParseException {
+    public void when_triggerNodeIsUpdated_targetNodeCalculation_isEvaluated() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Nested setvalue action"),
@@ -75,7 +74,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void expressionAsLiteralValue_isNotEvaluated() throws IOException, XFormParser.ParseException {
+    public void expressionAsLiteralValue_isNotEvaluated() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Literal setvalue"),
@@ -102,7 +101,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void when_triggerNodeIsUpdatedWithTheSameValue_targetNodeCalculation_isNotEvaluated() throws IOException, XFormParser.ParseException {
+    public void when_triggerNodeIsUpdatedWithTheSameValue_targetNodeCalculation_isNotEvaluated() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Nested setvalue action"),
@@ -113,7 +112,7 @@ public class SetValueActionTest {
                         t("some-field")
                     )),
                     bind("/data/destination").type("string")
-            )),
+                )),
             body(
                 input("/data/source",
                     setvalue("xforms-value-changed", "/data/destination", "concat('foo',/data/some-field)")),
@@ -138,7 +137,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalue_isSerializedAndDeserialized() throws IOException, DeserializationException, XFormParser.ParseException {
+    public void setvalue_isSerializedAndDeserialized() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Nested setvalue action"),
@@ -166,7 +165,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalueWithNoValue_isSerializedAndDeserialized() throws IOException, DeserializationException, XFormParser.ParseException {
+    public void setvalueWithNoValue_isSerializedAndDeserialized() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue action"),
@@ -195,7 +194,7 @@ public class SetValueActionTest {
 
     //region groups
     @Test
-    public void setvalueInGroup_setsValueOutsideOfGroup() throws IOException, XFormParser.ParseException {
+    public void setvalueInGroup_setsValueOutsideOfGroup() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue"),
@@ -221,7 +220,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalueOutsideGroup_setsValueInGroup() throws IOException, XFormParser.ParseException {
+    public void setvalueOutsideGroup_setsValueInGroup() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue"),
@@ -248,7 +247,7 @@ public class SetValueActionTest {
 
     //region repeats
     @Test
-    public void sourceInRepeat_updatesDestInSameRepeatInstance() throws IOException, XFormParser.ParseException {
+    public void sourceInRepeat_updatesDestInSameRepeatInstance() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Nested setvalue action with repeats"),
@@ -286,7 +285,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalueAtRoot_setsValueOfNodeInFirstRepeatInstance() throws IOException, XFormParser.ParseException {
+    public void setvalueAtRoot_setsValueOfNodeInFirstRepeatInstance() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue into repeat"),
@@ -316,7 +315,7 @@ public class SetValueActionTest {
 
     @Ignore("TODO: verifyActions seems like it may be overzealous")
     @Test
-    public void setvalueAtRoot_setsValueOfNodeInRepeatInstanceAddedAfterFormLoad() throws IOException, XFormParser.ParseException {
+    public void setvalueAtRoot_setsValueOfNodeInRepeatInstanceAddedAfterFormLoad() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue into repeat"),
@@ -345,7 +344,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setValueAtRoot_throwsExpression_whenTargetIsUnboundReference() throws IOException, XFormParser.ParseException {
+    public void setValueAtRoot_throwsExpression_whenTargetIsUnboundReference() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue into repeat"),
@@ -363,7 +362,7 @@ public class SetValueActionTest {
                     setvalue("xforms-value-changed", "/data/repeat/destination", "/data/source")),
                 repeat("/data/repeat",
                     input("/data/repeat/destination")
-            ))));
+                ))));
 
         scenario.createNewRepeat("/data/repeat");
         scenario.createNewRepeat("/data/repeat");
@@ -378,7 +377,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setValueInRepeat_setsValueOutsideOfRepeat() throws IOException, XFormParser.ParseException {
+    public void setValueInRepeat_setsValueOutsideOfRepeat() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Nested setvalue action with repeats"),
@@ -413,7 +412,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalueInOuterRepeat_setsInnerRepeatValue() throws IOException, XFormParser.ParseException {
+    public void setvalueInOuterRepeat_setsInnerRepeatValue() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Nested repeats"),
@@ -433,10 +432,10 @@ public class SetValueActionTest {
                         setvalue("xforms-value-changed", "/data/repeat1/repeat2/destination", "../../source")),
                     repeat("/data/repeat1/repeat2",
                         input("/data/repeat1/repeat2/destination")
-            )))));
+                    )))));
 
-            scenario.answer("/data/repeat1[0]/source", "foo");
-            assertThat(scenario.answerOf("/data/repeat1[0]/repeat2[0]/destination").getDisplayText(), is("foo"));
+        scenario.answer("/data/repeat1[0]/source", "foo");
+        assertThat(scenario.answerOf("/data/repeat1[0]/repeat2[0]/destination").getDisplayText(), is("foo"));
     }
     //endregion
 
@@ -445,7 +444,7 @@ public class SetValueActionTest {
      * field.
      */
     @Test
-    public void setvalue_setsValueOfReadOnlyField() throws IOException, XFormParser.ParseException {
+    public void setvalue_setsValueOfReadOnlyField() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue readonly"),
@@ -465,7 +464,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalue_withInnerEmptyString_clearsTarget() throws IOException, XFormParser.ParseException {
+    public void setvalue_withInnerEmptyString_clearsTarget() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue empty string"),
@@ -485,7 +484,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalue_withEmptyStringValue_clearsTarget() throws IOException, XFormParser.ParseException {
+    public void setvalue_withEmptyStringValue_clearsTarget() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue empty string"),
@@ -505,7 +504,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalue_setsValueOfMultipleFields() throws IOException, XFormParser.ParseException {
+    public void setvalue_setsValueOfMultipleFields() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue multiple destinations"),
@@ -531,7 +530,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void xformsValueChanged_triggeredAfterRecomputation() throws IOException, XFormParser.ParseException {
+    public void xformsValueChanged_triggeredAfterRecomputation() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Value changed event"),
@@ -548,14 +547,14 @@ public class SetValueActionTest {
             body(
                 input("/data/source",
                     setvalue("xforms-value-changed", "/data/destination", "/data/calculate")
-            ))));
+                ))));
 
         scenario.answer("/data/source", 12);
         assertThat(scenario.answerOf("/data/destination"), is(intAnswer(24)));
     }
 
     @Test
-    public void setvalue_setsValueOfAttribute() throws IOException, XFormParser.ParseException {
+    public void setvalue_setsValueOfAttribute() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue attribute"),
@@ -574,7 +573,7 @@ public class SetValueActionTest {
     }
 
     @Test
-    public void setvalue_setsValueOfAttribute_afterDeserialization() throws IOException, XFormParser.ParseException, DeserializationException {
+    public void setvalue_setsValueOfAttribute_afterDeserialization() {
         Scenario scenario = Scenario.init(html(
             head(
                 title("Setvalue attribute"),
@@ -595,5 +594,54 @@ public class SetValueActionTest {
 
         cached.newInstance();
         assertThat(cached.answerOf("/data/element/@attr").getDisplayText(), is("7"));
+    }
+
+    @Test
+    public void setvalueWithNow_setsDateWithoutTime() {
+        Scenario scenario = Scenario.init(html(
+            head(
+                title("Setvalue now into date"),
+                model(
+                    mainInstance(t("data id=\"setvalue-now-into-date\"",
+                        t("source"),
+                        t("destination")
+                    )),
+                    bind("/data/destination").type("date")
+                )
+            ),
+            body(
+                input("/data/source",
+                    setvalue("xforms-value-changed", "/data/destination", "now()"))
+            )));
+
+        scenario.answer("/data/source", "trigger");
+
+        assertThat(scenario.answerOf("/data/destination").uncast().getValue(), is(LocalDate.now().toString()));
+    }
+
+    @Test
+    public void setvalueWithDateTime_setsDateWithoutTime() {
+        SystemHelper.withTimeZone(TimeZone.getTimeZone("America/Los_Angeles"), () -> {
+            Scenario scenario = Scenario.init(html(
+                head(
+                    title("Setvalue datetime literal into date"),
+                    model(
+                        mainInstance(t("data id=\"setvalue-datetime-into-date\"",
+                            t("source"),
+                            t("destination")
+                        )),
+                        bind("/data/destination").type("date")
+                    )
+                ),
+                body(
+                    input("/data/source",
+                        setvalue("xforms-value-changed", "/data/destination", "'2025-01-14T03:43:58+00:00'"))
+                )));
+
+            scenario.answer("/data/source", "trigger");
+
+            // Would be 2025-01-13 in America/Los_Angeles so this shows time is truncated without TZ conversion
+            assertThat(scenario.answerOf("/data/destination").uncast().getValue(), is("2025-01-14"));
+        });
     }
 }

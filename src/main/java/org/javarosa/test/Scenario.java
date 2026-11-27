@@ -16,6 +16,37 @@
 
 package org.javarosa.test;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.stream.Collectors.joining;
+import static org.javarosa.core.model.instance.TreeReference.INDEX_TEMPLATE;
+import static org.javarosa.form.api.FormEntryController.EVENT_BEGINNING_OF_FORM;
+import static org.javarosa.form.api.FormEntryController.EVENT_END_OF_FORM;
+import static org.javarosa.form.api.FormEntryController.EVENT_GROUP;
+import static org.javarosa.form.api.FormEntryController.EVENT_PROMPT_NEW_REPEAT;
+import static org.javarosa.form.api.FormEntryController.EVENT_QUESTION;
+import static org.javarosa.form.api.FormEntryController.EVENT_REPEAT;
+import static org.javarosa.form.api.FormEntryController.EVENT_REPEAT_JUNCTURE;
+import static org.javarosa.xpath.expr.XPathPathExpr.INIT_CONTEXT_RELATIVE;
+import static org.javarosa.xpath.expr.XPathStep.AXIS_ATTRIBUTE;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.io.FileUtils;
 import org.javarosa.core.model.CoreModelModule;
 import org.javarosa.core.model.FormDef;
@@ -27,6 +58,7 @@ import org.javarosa.core.model.ValidateOutcome;
 import org.javarosa.core.model.condition.EvaluationContext;
 import org.javarosa.core.model.data.BooleanData;
 import org.javarosa.core.model.data.DateData;
+import org.javarosa.core.model.data.DateTimeData;
 import org.javarosa.core.model.data.DecimalData;
 import org.javarosa.core.model.data.IAnswerData;
 import org.javarosa.core.model.data.IntegerData;
@@ -60,38 +92,6 @@ import org.javarosa.xpath.parser.XPathSyntaxException;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.sql.Date;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static java.util.stream.Collectors.joining;
-import static org.javarosa.core.model.instance.TreeReference.INDEX_TEMPLATE;
-import static org.javarosa.form.api.FormEntryController.EVENT_BEGINNING_OF_FORM;
-import static org.javarosa.form.api.FormEntryController.EVENT_END_OF_FORM;
-import static org.javarosa.form.api.FormEntryController.EVENT_GROUP;
-import static org.javarosa.form.api.FormEntryController.EVENT_PROMPT_NEW_REPEAT;
-import static org.javarosa.form.api.FormEntryController.EVENT_QUESTION;
-import static org.javarosa.form.api.FormEntryController.EVENT_REPEAT;
-import static org.javarosa.form.api.FormEntryController.EVENT_REPEAT_JUNCTURE;
-import static org.javarosa.xpath.expr.XPathPathExpr.INIT_CONTEXT_RELATIVE;
-import static org.javarosa.xpath.expr.XPathStep.AXIS_ATTRIBUTE;
 
 /**
  * <div style="border: 1px 1px 1px 1px; background-color: #556B2F; color: white; padding: 20px">
@@ -266,24 +266,36 @@ public class Scenario {
      * Returns a new Scenario instance using a new form obtained by
      * serializing and deserializing the form being used by this instance.
      */
-    public Scenario serializeAndDeserializeForm() throws IOException, DeserializationException {
-        // Initialize serialization
+    public Scenario serializeAndDeserializeForm() {
+        return deserializeForm(serializeForm());
+    }
+
+    public byte[] serializeForm() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        try (DataOutputStream dataOutput = new DataOutputStream(output)) {
+            formDef.writeExternal(dataOutput);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
+        return output.toByteArray();
+    }
+
+    public static Scenario deserializeForm(byte[] serializedForm) {
         PrototypeManager.registerPrototypes(JavaRosaCoreModule.classNames);
         PrototypeManager.registerPrototypes(CoreModelModule.classNames);
         new XFormsModule().registerModule();
 
-        // Serialize form in a temp file
-        File tempFile = TempFileUtils.createTempFile("test");
-        formDef.writeExternal(new DataOutputStream(new FileOutputStream(tempFile)));
-
-        // Create an empty FormDef and deserialize the form into it
         FormDef deserializedFormDef = new FormDef();
-        deserializedFormDef.readExternal(
-            new DataInputStream(new FileInputStream(tempFile)),
-            PrototypeManager.getDefault()
-        );
 
-        tempFile.delete();
+        try (DataInputStream input = new DataInputStream(
+            new ByteArrayInputStream(serializedForm))) {
+            deserializedFormDef.readExternal(input, PrototypeManager.getDefault());
+        } catch (IOException | DeserializationException e) {
+            throw new RuntimeException(e);
+        }
+
         return Scenario.from(deserializedFormDef, false);
     }
 
@@ -292,12 +304,28 @@ public class Scenario {
     // copies because the FormDef may be built from cache meaning there won't be a Reader/Document available and because it makes
     // some extra calls for search(). We pass in an XFormsElement for now until we decide on an interface that Collect can use.
     public Scenario serializeAndDeserializeInstance(XFormsElement form) throws IOException, XFormParser.ParseException {
+        return deserializeInstance(form, serializeInstance());
+    }
+
+    public byte[] serializeInstance() {
         FormInstance originalInstance = getFormDef().getMainInstance();
         XFormSerializingVisitor serializer = new XFormSerializingVisitor();
-        byte[] formInstanceBytes = serializer.serializeInstance(originalInstance);
 
-        InputStreamReader instanceReader = new InputStreamReader(new ByteArrayInputStream(formInstanceBytes));
-        InputStreamReader formReader = new InputStreamReader(new ByteArrayInputStream(form.asXml().getBytes()));
+        try {
+            return serializer.serializeInstance(originalInstance);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static Scenario deserializeInstance(XFormsElement form, byte[] instanceBytes)
+        throws XFormParser.ParseException {
+        InputStreamReader instanceReader = new InputStreamReader(
+            new ByteArrayInputStream(instanceBytes)
+        );
+        InputStreamReader formReader = new InputStreamReader(
+            new ByteArrayInputStream(form.asXml().getBytes())
+        );
 
         XFormParser parser = new XFormParser(formReader, instanceReader);
         FormDef restoredFormDef = parser.parse();
@@ -434,22 +462,30 @@ public class Scenario {
     /**
      * Initializes the Scenario using a form defined using the DSL in XFormsElement
      */
-    public static Scenario init(XFormsElement form) throws IOException, XFormParser.ParseException {
+    public static Scenario init(XFormsElement form) {
         File tempDir = TempFileUtils.createTempDir();
         File formFile = TempFileUtils.createTempFile(tempDir, "xml");
         String xml = form.asXml();
         System.out.println(xml);
-        FileUtils.write(formFile, xml, UTF_8);
-        return Scenario.init(formFile);
+        try {
+            FileUtils.write(formFile, xml, UTF_8);
+            return Scenario.init(formFile);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
-    public static Scenario init(XFormsElement form, Function<FormDef, FormEntryController> controllerSupplier) throws IOException, XFormParser.ParseException {
+    public static Scenario init(XFormsElement form, Function<FormDef, FormEntryController> controllerSupplier) {
         File tempDir = TempFileUtils.createTempDir();
         File formFile = TempFileUtils.createTempFile(tempDir, "xml");
         String xml = form.asXml();
         System.out.println(xml);
-        FileUtils.write(formFile, xml, UTF_8);
-        return Scenario.init(formFile, controllerSupplier);
+        try {
+            FileUtils.write(formFile, xml, UTF_8);
+            return Scenario.init(formFile, controllerSupplier);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public static FormDef createFormDef(XFormsElement form) throws IOException, XFormParser.ParseException {
@@ -466,24 +502,34 @@ public class Scenario {
      * <p>
      * A form with the provided filename must exist in the classpath
      */
-    public static Scenario init(String formFileName) throws XFormParser.ParseException {
+    public static Scenario init(String formFileName) {
         return init(ResourcePathHelper.r(formFileName));
     }
 
     /**
      * Initializes the Scenario with the form at the provided path
      */
-    public static Scenario init(File formFile) throws XFormParser.ParseException {
-        FormDef formDef = createFormDef(formFile);
+    public static Scenario init(File formFile) {
+        FormDef formDef;
+        try {
+            formDef = createFormDef(formFile);
+        } catch (XFormParser.ParseException e) {
+            throw new RuntimeException(e);
+        }
         return Scenario.from(formDef, true);
     }
 
-    private static Scenario init(File formFile, Function<FormDef, FormEntryController> controllerSupplier) throws XFormParser.ParseException {
-        FormDef formDef = createFormDef(formFile);
+    private static Scenario init(File formFile, Function<FormDef, FormEntryController> controllerSupplier) {
+        FormDef formDef;
+        try {
+            formDef = createFormDef(formFile);
+        } catch (XFormParser.ParseException e) {
+            throw new RuntimeException(e);
+        }
         return Scenario.from(formDef, true, controllerSupplier);
     }
 
-    public static Scenario init(FormDef formDef) throws XFormParser.ParseException {
+    public static Scenario init(FormDef formDef) {
         return Scenario.from(formDef, true);
     }
 
@@ -629,10 +675,37 @@ public class Scenario {
     }
 
     /**
-     * Answers the question at the form index
+     * Answers with DateData representing the LocalDate as midnight UTC on that date.
+     *
+     * Because the resulting value represents an instant in time, viewing it in a
+     * non-UTC time zone may yield a different local calendar date. For example,
+     * 2024-01-01 is stored as 2024-01-01T00:00:00Z, which is 2023-12-31 in some
+     * western time zones.
      */
     public AnswerResult answer(LocalDate value) {
         return answer(new DateData(Date.from(value.atStartOfDay(ZoneId.of("UTC")).toInstant())));
+    }
+
+    public AnswerResult answer(Instant value) {
+        return answer(new DateTimeData(Date.from(value)));
+    }
+
+    public AnswerResult answer(String xPath, Instant value) {
+        createMissingRepeats(xPath);
+        TreeReference ref = getRef(xPath);
+        silentJump(getIndexOf(ref));
+        return answer(value);
+    }
+
+    /**
+     * Answers with either DateTimeData or DateData for the specified instant.
+     *
+     * When {@code isDateTime} is false, the instant is converted to a DateData and
+     * normalized according to DateData's date-only semantics.
+     */
+    public AnswerResult answer(Instant instant, boolean isDateTime) {
+        Date date = Date.from(instant);
+        return answer(isDateTime ? new DateTimeData(date) : new DateData(date));
     }
 
     /**
@@ -642,7 +715,7 @@ public class Scenario {
         return answer(new BooleanData(value));
     }
 
-    private AnswerResult answer(IAnswerData data) {
+    public AnswerResult answer(IAnswerData data) {
         FormIndex formIndex = model.getFormIndex();
         log.info("Answer {} at {}", data, formIndex.getReference().toString(true, true));
         return AnswerResult.from(controller.answerQuestion(formIndex, data, true));
