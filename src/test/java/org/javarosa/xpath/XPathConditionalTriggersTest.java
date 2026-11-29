@@ -45,4 +45,13 @@ public class XPathConditionalTriggersTest {
 
         assertThat(expression.getTriggers(context), hasItem(predicateTrigger));
     }
+    // smap - a ${question} inside a filter expression string must trigger a recalculation
+    @Test
+    public void getTriggers_onLookupFunctionsWithExpressionString_returnsQuestionInString() throws XPathSyntaxException {
+        TreeReference context = Scenario.getRef("/main/result");
+        for (String fn : new String[] {"pulldata", "search", "lookup", "lookup_choices"}) {
+            XPathConditional expression = new XPathConditional(fn + "('src', 'col', \"#{category} = /main/cat and #{qty} > 5\")");
+            assertThat(fn, expression.getTriggers(context), hasItem(Scenario.getRef("/main/cat")));
+        }
+    }
 }

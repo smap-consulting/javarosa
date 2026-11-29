@@ -138,14 +138,15 @@ public class XPathConditional implements IConditionExpr {
             getTriggers(((XPathUnaryOpExpr)x).a, contextRef, originalContext, triggersSoFar);
         } else if (x instanceof XPathFuncExpr) {
             XPathFuncExpr fx = (XPathFuncExpr)x;
-            // smap - for pulldata/search functions, also extract triggers from ${...} patterns in string literal args
+            // smap - for pulldata/search/lookup functions, also extract triggers from ${...} patterns in string literal args
             String funcName = fx.id.toString().toLowerCase();
-            boolean isPulldataOrSearch = funcName.equals("pulldata") || funcName.equals("search");
+            boolean isPulldataOrSearch = funcName.equals("pulldata") || funcName.equals("search")
+                    || funcName.equals("lookup") || funcName.equals("lookup_choices");
 
             for (int i = 0; i < fx.args.length; i++) {
                 getTriggers(fx.args[i], contextRef, originalContext, triggersSoFar);
 
-                // smap - for pulldata/search, parse string literals for ${...} references
+                // smap - for pulldata/search/lookup, parse string literals for ${...} references
                 if (isPulldataOrSearch && fx.args[i] instanceof XPathStringLiteral) {
                     extractTriggersFromString(((XPathStringLiteral)fx.args[i]).s, contextRef, originalContext, triggersSoFar);
                 }
